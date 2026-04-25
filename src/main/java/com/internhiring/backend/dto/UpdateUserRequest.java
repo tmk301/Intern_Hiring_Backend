@@ -1,5 +1,6 @@
 package com.internhiring.backend.dto;
 
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -8,9 +9,19 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UpdateUserRequest {
+
+    @Size(max = 100, message = "First name must not exceed 100 characters")
     private String firstName;
+
+    @Size(max = 100, message = "Last name must not exceed 100 characters")
     private String lastName;
+
+    @Size(max = 20, message = "Phone number must not exceed 20 characters")
     private String phoneNumber;
+
+    @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
     private String avatarUrl;
-    private String password; // Optional, if empty, password is not updated
+
+    @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters")
+    private String password;
 }
