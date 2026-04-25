@@ -9,13 +9,12 @@ import com.internhiring.backend.exception.UserAlreadyExistsException;
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Service
 @RequiredArgsConstructor
@@ -80,7 +79,9 @@ public class UserService {
                 user.getLastName(),
                 user.getPhoneNumber(),
                 user.getAvatarUrl(),
-                user.getRole()
+                user.getRole(),
+                user.getCreatedAt(),
+                user.getUpdatedAt()
         );
     }
 }
