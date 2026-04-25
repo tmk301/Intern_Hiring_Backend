@@ -31,3 +31,7 @@ cors:
 logging:
   level:
     com.internhiring.backend: INFO
+
+admin:
+  email: ${ADMIN_EMAIL:admin@gmail.com}
+  password: ${ADMIN_PASSWORD:admin123}
