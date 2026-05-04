@@ -23,30 +23,6 @@ public class AuthController {
     private final SupabaseUserSyncService supabaseUserSyncService;
     private final UserService userService;
 
-    @PostMapping("/sync")
-    public ResponseEntity<?> syncUser(@RequestBody Map<String, String> request) {
-        String accessToken = request.get("access_token");
-        if (accessToken == null || accessToken.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Access token required"));
-        }
-
-        try {
-            Claims claims = jwksVerificationService.verifyToken(accessToken);
-            String supabaseIdStr = claims.getSubject();
-            String email = claims.get("email", String.class);
-
-            // Sync user from Supabase
-            User user = supabaseUserSyncService.syncUserFromSupabase(claims);
-
-            return ResponseEntity.ok(Map.of(
-                    "user", userService.mapToUserResponse(user),
-                    "supabase_id", supabaseIdStr,
-                    "email", email));
-        } catch (Exception e) {
-            log.error("Failed to sync user: {}", e.getMessage());
-            return ResponseEntity.status(401).body(Map.of("error", "Invalid token"));
-        }
-    }
 
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser(@RequestHeader("Authorization") String authHeader) {

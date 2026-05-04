@@ -29,20 +29,20 @@ public class SupabaseUserSyncService {
 
         UUID supabaseId = UUID.fromString(supabaseIdStr);
 
-        User user = userRepository.findBySupabaseId(supabaseId)
+        return userRepository.findBySupabaseId(supabaseId)
                 .orElseGet(() -> {
-                    log.info("Creating new user from Supabase: {} ({})", email, supabaseId);
-                    User newUser = new User();
-                    newUser.setSupabaseId(supabaseId);
-                    newUser.setEmail(email);
-                    newUser.setRole(Role.CANDIDATE);
-                    return newUser;
+                    return userRepository.findByEmail(email).map(existingUser -> {
+                        log.info("Linking existing user {} to Supabase ID {}", email, supabaseId);
+                        existingUser.setSupabaseId(supabaseId);
+                        return userRepository.save(existingUser);
+                    }).orElseGet(() -> {
+                        log.info("Creating new user from Supabase: {} ({})", email, supabaseId);
+                        User newUser = new User();
+                        newUser.setSupabaseId(supabaseId);
+                        newUser.setEmail(email);
+                        newUser.setRole(Role.CANDIDATE);
+                        return userRepository.save(newUser);
+                    });
                 });
-
-        if (user.getSupabaseId() == null) {
-            user.setSupabaseId(supabaseId);
-        }
-
-        return userRepository.save(user);
     }
 }

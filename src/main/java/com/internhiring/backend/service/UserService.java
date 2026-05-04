@@ -66,9 +66,6 @@ public class UserService {
                 user.setPhoneNumber(request.getPhoneNumber());
             if (request.getAvatarUrl() != null)
                 user.setAvatarUrl(request.getAvatarUrl());
-            if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
-                user.setPassword(passwordEncoder.encode(request.getPassword()));
-            }
             return userRepository.save(user);
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
