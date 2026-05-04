@@ -30,4 +30,16 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
                 .build();
     }
+
+    @Transactional
+    public UserDetails loadUserBySupabaseId(String supabaseId) throws UsernameNotFoundException {
+        User user = userRepository.findBySupabaseId(supabaseId)
+                .orElseThrow(() -> new UsernameNotFoundException("User Not Found with supabase_id: " + supabaseId));
+
+        return org.springframework.security.core.userdetails.User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword() != null ? user.getPassword() : "")
+                .authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
+                .build();
+    }
 }

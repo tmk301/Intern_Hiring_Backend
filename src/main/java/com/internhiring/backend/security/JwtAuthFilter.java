@@ -1,11 +1,14 @@
 package com.internhiring.backend.security;
 
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -14,12 +17,14 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
-    private final JwtUtils jwtUtils;
+    private final JwksVerificationService jwksVerificationService;
     private final CustomUserDetailsService userDetailsService;
 
     @Override
@@ -27,21 +32,38 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         try {
             String jwt = parseJwt(request);
-            if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
-                String email = jwtUtils.getUserNameFromJwtToken(jwt);
+            if (jwt != null) {
+                // Verify JWT using Supabase JWKS
+                Claims claims = jwksVerificationService.verifyToken(jwt);
+                
+                String supabaseId = claims.getSubject(); // 'sub' claim
+                String email = claims.get("email", String.class);
+                
+                // Try to load user from local DB using supabase_id (uuid)
+                // Fallback to email if needed
+                UserDetails userDetails = null;
+                try {
+                    userDetails = userDetailsService.loadUserBySupabaseId(supabaseId);
+                } catch (Exception e) {
+                    log.warn("User with supabase_id {} not found locally, attempting email lookup", supabaseId);
+                    userDetails = userDetailsService.loadUserByUsername(email);
+                }
 
-                UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                List<SimpleGrantedAuthority> authorities = userDetails.getAuthorities().stream()
+                        .map(auth -> new SimpleGrantedAuthority(auth.getAuthority()))
+                        .toList();
+
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails,
                                 null,
-                                userDetails.getAuthorities());
+                                authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (Exception e) {
-            logger.error("Cannot set user authentication: {}", e);
+            log.error("Cannot set user authentication: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);
