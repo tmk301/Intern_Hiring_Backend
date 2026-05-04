@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -31,7 +32,7 @@ public class AuthController {
 
         try {
             Claims claims = jwksVerificationService.verifyToken(accessToken);
-            String supabaseId = claims.getSubject();
+            String supabaseIdStr = claims.getSubject();
             String email = claims.get("email", String.class);
             
             // Sync user from Supabase
@@ -39,7 +40,7 @@ public class AuthController {
             
             return ResponseEntity.ok(Map.of(
                 "user", userService.mapToUserResponse(user),
-                "supabase_id", supabaseId,
+                "supabase_id", supabaseIdStr,
                 "email", email
             ));
         } catch (Exception e) {
@@ -57,8 +58,9 @@ public class AuthController {
         String token = authHeader.substring(7);
         try {
             Claims claims = jwksVerificationService.verifyToken(token);
-            String supabaseId = claims.getSubject();
+            String supabaseIdStr = claims.getSubject();
             String email = claims.get("email", String.class);
+            UUID supabaseId = UUID.fromString(supabaseIdStr);
 
             // Try to get user from local DB
             User user = userService.getUserBySupabaseId(supabaseId)

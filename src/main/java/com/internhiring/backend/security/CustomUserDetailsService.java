@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -32,9 +33,10 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     @Transactional
-    public UserDetails loadUserBySupabaseId(String supabaseId) throws UsernameNotFoundException {
+    public UserDetails loadUserBySupabaseId(String supabaseIdStr) throws UsernameNotFoundException {
+        UUID supabaseId = UUID.fromString(supabaseIdStr);
         User user = userRepository.findBySupabaseId(supabaseId)
-                .orElseThrow(() -> new UsernameNotFoundException("User Not Found with supabase_id: " + supabaseId));
+                .orElseThrow(() -> new UsernameNotFoundException("User Not Found with supabase_id: " + supabaseIdStr));
 
         return org.springframework.security.core.userdetails.User.builder()
                 .username(user.getEmail())

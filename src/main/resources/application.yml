@@ -42,3 +42,23 @@ supabase:
   anon-key: ${SUPABASE_ANON}
   service-role-key: ${SUPABASE_SERVICE_ROLE}
   jwks-uri: https://${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}.supabase.co/auth/v1/jwt/jwks
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  h2:
+    console:
+      enabled: true

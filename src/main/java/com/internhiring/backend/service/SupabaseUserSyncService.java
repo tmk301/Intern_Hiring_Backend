@@ -9,6 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -18,12 +20,14 @@ public class SupabaseUserSyncService {
 
     @Transactional
     public User syncUserFromSupabase(Claims claims) {
-        String supabaseId = claims.getSubject();
+        String supabaseIdStr = claims.getSubject();
         String email = claims.get("email", String.class);
 
-        if (supabaseId == null || email == null) {
+        if (supabaseIdStr == null || email == null) {
             throw new IllegalArgumentException("Missing supabase_id or email in JWT claims");
         }
+
+        UUID supabaseId = UUID.fromString(supabaseIdStr);
 
         User user = userRepository.findBySupabaseId(supabaseId)
                 .orElseGet(() -> {
@@ -31,11 +35,10 @@ public class SupabaseUserSyncService {
                     User newUser = new User();
                     newUser.setSupabaseId(supabaseId);
                     newUser.setEmail(email);
-                    newUser.setRole(Role.CANDIDATE); // Default role for new signups
+                    newUser.setRole(Role.CANDIDATE);
                     return newUser;
                 });
 
-        // Update supabase_id if not set (for existing users)
         if (user.getSupabaseId() == null) {
             user.setSupabaseId(supabaseId);
         }
