@@ -37,6 +37,10 @@ public class UserService {
         return userRepository.findByEmail(email);
     }
 
+    public Optional<User> getUserBySupabaseId(String supabaseId) {
+        return userRepository.findBySupabaseId(supabaseId);
+    }
+
     public User createUser(RegisterRequest request, Role role) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new UserAlreadyExistsException("Email already exists: " + request.getEmail());
