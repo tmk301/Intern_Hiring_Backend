@@ -34,15 +34,14 @@ public class AuthController {
             Claims claims = jwksVerificationService.verifyToken(accessToken);
             String supabaseIdStr = claims.getSubject();
             String email = claims.get("email", String.class);
-            
+
             // Sync user from Supabase
             User user = supabaseUserSyncService.syncUserFromSupabase(claims);
-            
+
             return ResponseEntity.ok(Map.of(
-                "user", userService.mapToUserResponse(user),
-                "supabase_id", supabaseIdStr,
-                "email", email
-            ));
+                    "user", userService.mapToUserResponse(user),
+                    "supabase_id", supabaseIdStr,
+                    "email", email));
         } catch (Exception e) {
             log.error("Failed to sync user: {}", e.getMessage());
             return ResponseEntity.status(401).body(Map.of("error", "Invalid token"));

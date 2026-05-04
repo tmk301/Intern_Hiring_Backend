@@ -58,10 +58,14 @@ public class UserService {
 
     public User updateUser(Long id, UpdateUserRequest request) {
         return userRepository.findById(id).map(user -> {
-            if (request.getFirstName() != null) user.setFirstName(request.getFirstName());
-            if (request.getLastName() != null) user.setLastName(request.getLastName());
-            if (request.getPhoneNumber() != null) user.setPhoneNumber(request.getPhoneNumber());
-            if (request.getAvatarUrl() != null) user.setAvatarUrl(request.getAvatarUrl());
+            if (request.getFirstName() != null)
+                user.setFirstName(request.getFirstName());
+            if (request.getLastName() != null)
+                user.setLastName(request.getLastName());
+            if (request.getPhoneNumber() != null)
+                user.setPhoneNumber(request.getPhoneNumber());
+            if (request.getAvatarUrl() != null)
+                user.setAvatarUrl(request.getAvatarUrl());
             if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
                 user.setPassword(passwordEncoder.encode(request.getPassword()));
             }
@@ -86,7 +90,6 @@ public class UserService {
                 user.getAvatarUrl(),
                 user.getRole(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
-        );
+                user.getUpdatedAt());
     }
 }

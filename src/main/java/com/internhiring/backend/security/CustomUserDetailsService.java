@@ -17,31 +17,35 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CustomUserDetailsService implements UserDetailsService {
 
-    private final UserRepository userRepository;
+        private final UserRepository userRepository;
 
-    @Override
-    @Transactional
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User Not Found with email: " + email));
+        @Override
+        @Transactional
+        public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+                User user = userRepository.findByEmail(email)
+                                .orElseThrow(() -> new UsernameNotFoundException(
+                                                "User Not Found with email: " + email));
 
-        return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getEmail())
-                .password(user.getPassword())
-                .authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
-                .build();
-    }
+                return org.springframework.security.core.userdetails.User.builder()
+                                .username(user.getEmail())
+                                .password(user.getPassword())
+                                .authorities(Collections.singletonList(
+                                                new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
+                                .build();
+        }
 
-    @Transactional
-    public UserDetails loadUserBySupabaseId(String supabaseIdStr) throws UsernameNotFoundException {
-        UUID supabaseId = UUID.fromString(supabaseIdStr);
-        User user = userRepository.findBySupabaseId(supabaseId)
-                .orElseThrow(() -> new UsernameNotFoundException("User Not Found with supabase_id: " + supabaseIdStr));
+        @Transactional
+        public UserDetails loadUserBySupabaseId(String supabaseIdStr) throws UsernameNotFoundException {
+                UUID supabaseId = UUID.fromString(supabaseIdStr);
+                User user = userRepository.findBySupabaseId(supabaseId)
+                                .orElseThrow(() -> new UsernameNotFoundException(
+                                                "User Not Found with supabase_id: " + supabaseIdStr));
 
-        return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getEmail())
-                .password(user.getPassword() != null ? user.getPassword() : "")
-                .authorities(Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
-                .build();
-    }
+                return org.springframework.security.core.userdetails.User.builder()
+                                .username(user.getEmail())
+                                .password(user.getPassword() != null ? user.getPassword() : "")
+                                .authorities(Collections.singletonList(
+                                                new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
+                                .build();
+        }
 }
