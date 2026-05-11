@@ -35,8 +35,24 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (userRepository.existsByEmail(adminEmail)) {
-            log.info(">>> Admin account already exists: {}", adminEmail);
+        var existingAdmin = userRepository.findByEmail(adminEmail);
+
+        if (existingAdmin.isPresent()) {
+            User admin = existingAdmin.get();
+            if (admin.getSupabaseId() != null) {
+                log.info(">>> Admin account already exists: {}", adminEmail);
+                return;
+            }
+            // Admin exists locally but has no supabaseId → create on Supabase and link
+            log.info(">>> Admin exists locally without supabaseId, creating on Supabase...");
+            try {
+                UUID supabaseId = createSupabaseAdminUser();
+                admin.setSupabaseId(supabaseId);
+                userRepository.save(admin);
+                log.info(">>> Linked admin to Supabase: {}", adminEmail);
+            } catch (Exception e) {
+                log.warn(">>> Failed to link admin to Supabase: {}", e.getMessage());
+            }
             return;
         }
 
