@@ -21,20 +21,17 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
-jwt:
-  secret: ${JWT_SECRET}
-  expirationMs: ${JWT_EXPIRATION}
-
-cors:
-  allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
-
 logging:
   level:
     com.internhiring.backend: INFO
 
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+
+# Admin seed account
 admin:
-  email: ${ADMIN_EMAIL:admin@gmail.com}
-  password: ${ADMIN_PASSWORD:admin123}
+  email: ${ADMIN_EMAIL:admin@intern_hiring.com}
+  password: ${ADMIN_PASSWORD:123456789}
 
 # Supabase Configuration
 supabase:

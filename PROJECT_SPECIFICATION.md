@@ -60,14 +60,14 @@ Intern_Hiring_Backend/
     │   ├── java/com/internhiring/backend/
     │   │   ├── InternHiringApplication.java    # Entry point
     │   │   ├── config/
-    │   │   │   ├── DataInitializer.java        # Tạo tài khoản Admin khi khởi động
+    │   │   │   ├── DataInitializer.java        # Tạo Admin trên Supabase Auth + DB local khi khởi động
     │   │   │   ├── SecurityConfig.java         # Cấu hình Spring Security + CORS
     │   │   │   └── SupabaseConfig.java         # Properties Supabase
     │   │   ├── controller/
     │   │   │   ├── AuthController.java         # API xác thực (/api/auth/**)
     │   │   │   └── UserController.java         # API quản lý user (/api/users/**)
     │   │   ├── dto/
-    │   │   │   ├── RegisterRequest.java        # DTO tạo user (dùng nội bộ)
+    │   │   │   ├── UpdateRoleRequest.java      # DTO thay đổi role user
     │   │   │   ├── UpdateUserRequest.java      # DTO cập nhật thông tin user
     │   │   │   └── UserResponse.java           # DTO trả về cho client
     │   │   ├── entity/
@@ -127,7 +127,6 @@ public enum Role {
 | `id` | `Long` | `id` (PK, auto-increment) | Khóa chính |
 | `supabaseId` | `UUID` | `supabase_id` (unique) | ID từ Supabase Auth |
 | `email` | `String` | `email` (unique, not null) | Email đăng nhập |
-| `password` | `String` | `password` | Mật khẩu hash (chỉ cho Admin seed) |
 | `firstName` | `String` | `first_name` | Tên |
 | `lastName` | `String` | `last_name` | Họ |
 | `phoneNumber` | `String` | `phone_number` | Số điện thoại |
@@ -138,24 +137,22 @@ public enum Role {
 | `deleted` | `boolean` | `deleted` (default false) | Soft delete flag |
 
 > [!NOTE]
+> **Không có cột `password`** — mật khẩu hoàn toàn do Supabase Auth quản lý.
+
+> [!NOTE]
 > **Soft Delete:** Entity dùng `@SQLDelete` và `@SQLRestriction("deleted = false")`. Khi gọi `delete`, Hibernate chạy `UPDATE users SET deleted = true` thay vì `DELETE`. Các query tự động lọc bỏ record đã xóa.
 
 ---
 
 ### 3.3 Package `dto/` — Data Transfer Objects
 
-#### `RegisterRequest.java` — Dữ liệu tạo user
+#### `UpdateRoleRequest.java` — Dữ liệu thay đổi role
 
 | Trường | Kiểu | Validation | Bắt buộc |
 |---|---|---|---|
-| `email` | `String` | `@NotBlank`, `@Email` | ✅ |
-| `password` | `String` | `@NotBlank`, `@Size(min=6, max=100)` | ✅ |
-| `firstName` | `String` | `@NotBlank`, `@Size(max=100)` | ✅ |
-| `lastName` | `String` | `@NotBlank`, `@Size(max=100)` | ✅ |
-| `phoneNumber` | `String` | `@Size(max=20)` | ❌ |
+| `role` | `Role` | `@NotNull` | ✅ |
 
-> [!NOTE]
-> DTO này hiện chỉ dùng **nội bộ** bởi `DataInitializer` để seed tài khoản Admin. Frontend không gọi trực tiếp endpoint register.
+> Dùng bởi endpoint `PUT /api/users/{id}/role` (Admin only).
 
 #### `UpdateUserRequest.java` — Dữ liệu cập nhật user
 
@@ -213,8 +210,8 @@ Extends `JpaRepository<User, Long>`. Các method custom:
 | `getUserById(Long id)` | id | `Optional<User>` | Tìm user theo ID |
 | `getUserByEmail(String email)` | email | `Optional<User>` | Tìm user theo email |
 | `getUserBySupabaseId(UUID)` | supabaseId | `Optional<User>` | Tìm user theo Supabase ID |
-| `createUser(RegisterRequest, Role)` | request, role | `User` | Tạo user mới, hash password, check trùng email |
 | `updateUser(Long id, UpdateUserRequest)` | id, request | `User` | Cập nhật partial (chỉ field != null) |
+| `updateUserRole(Long id, Role)` | id, role | `User` | Thay đổi role user (Admin only) |
 | `deleteUser(Long id)` | id | `void` | Soft delete, throw nếu không tìm thấy |
 | `mapToUserResponse(User)` | user entity | `UserResponse` | Chuyển Entity → DTO |
 
@@ -307,8 +304,12 @@ Extends `OncePerRequestFilter`. Chạy trước mọi request:
 #### `DataInitializer.java`
 
 - Implements `CommandLineRunner` → chạy khi app khởi động.
-- Kiểm tra email Admin từ `.env` đã tồn tại chưa.
-- Nếu chưa → tạo tài khoản Admin với `Role.ADMIN`.
+- Admin mặc định: `admin@intern_hiring.com` / `123456789` (hardcoded).
+- Kiểm tra email admin đã tồn tại trong DB local chưa.
+- Nếu chưa → gọi **Supabase Admin API** (`POST /auth/v1/admin/users` với `service_role_key`) để tạo user trên Supabase Auth với `email_confirm: true` (bypass email verification).
+- Lấy `supabaseId` từ response → tạo user local với `Role.ADMIN`.
+- Handle edge case: nếu Supabase trả 422 (email đã tồn tại trên Supabase) → fetch lại user để lấy UUID → tạo local.
+- Nếu thất bại → log warning, app vẫn khởi động bình thường.
 
 ---
 
@@ -470,6 +471,28 @@ Base path: `/api/users`
 
 ---
 
+---
+
+#### `PUT /api/users/{id}/role` — Thay đổi role user
+
+- **Quyền:** 🔒 `ADMIN` only
+- **Path param:** `id` (Long)
+- **Request Body:** `UpdateRoleRequest`
+
+```json
+{
+  "role": "ADMIN"
+}
+```
+
+- **Response:** `200 OK` — `UserResponse` (đã cập nhật role)
+- **Lỗi:** `404` nếu không tìm thấy
+
+> [!TIP]
+> Dùng endpoint này để promote user lên ADMIN hoặc đổi role. Hỗ trợ nhiều admin.
+
+---
+
 ### 4.3 Tổng hợp API
 
 | Method | Endpoint | Quyền | Mô tả |
@@ -480,6 +503,7 @@ Base path: `/api/users`
 | `GET` | `/api/users/me` | Authenticated | Profile cá nhân |
 | `PUT` | `/api/users/me` | Authenticated | Cập nhật profile |
 | `PUT` | `/api/users/{id}` | ADMIN | Admin cập nhật user |
+| `PUT` | `/api/users/{id}/role` | ADMIN | Thay đổi role user |
 | `DELETE` | `/api/users/{id}` | ADMIN | Soft delete user |
 
 > *Public nhưng yêu cầu JWT Supabase hợp lệ trong header.
@@ -532,22 +556,19 @@ DB_PASSWORD=<db_password>
 # Server
 SERVER_PORT=8080
 
-# JWT (legacy - dùng cho seed admin)
-JWT_SECRET=<hex_string_64_chars>
-JWT_EXPIRATION=86400000
-
 # CORS
 CORS_ORIGINS=http://localhost:3000,http://localhost:5173
-
-# Admin seed account
-ADMIN_EMAIL=admin@intern_hiring.com
-ADMIN_PASSWORD=<strong_password>
 
 # Supabase
 SUPABASE_PROJECT_ID=<your_project_ref>
 SUPABASE_ANON=<anon_key>
 SUPABASE_SERVICE_ROLE=<service_role_key>
 ```
+
+> [!NOTE]
+> **Không cần** `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION` nữa.
+> Admin mặc định (`admin@intern_hiring.com` / `123456789`) được hardcoded trong `DataInitializer`.
+> Tài khoản admin được tạo trên Supabase Auth qua Admin API khi app khởi động.
 
 > [!CAUTION]
 > File `.env` chứa thông tin nhạy cảm (mật khẩu DB, API keys). **TUYỆT ĐỐI KHÔNG** commit lên Git. File này đã được thêm trong `.gitignore`.
