@@ -1,19 +1,17 @@
 package com.internhiring.backend.service;
 
-import com.internhiring.backend.dto.RegisterRequest;
 import com.internhiring.backend.dto.UpdateUserRequest;
 import com.internhiring.backend.dto.UserResponse;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
-import com.internhiring.backend.exception.UserAlreadyExistsException;
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -21,7 +19,6 @@ import java.util.stream.Collectors;
 public class UserService {
 
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
 
     public List<UserResponse> getAllUsers() {
         return userRepository.findAll().stream()
@@ -37,31 +34,29 @@ public class UserService {
         return userRepository.findByEmail(email);
     }
 
-    public User createUser(RegisterRequest request, Role role) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new UserAlreadyExistsException("Email already exists: " + request.getEmail());
-        }
-        User user = new User();
-        user.setEmail(request.getEmail());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setPhoneNumber(request.getPhoneNumber());
-        user.setRole(role);
-        return userRepository.save(user);
+    public Optional<User> getUserBySupabaseId(UUID supabaseId) {
+        return userRepository.findBySupabaseId(supabaseId);
     }
 
     public User updateUser(Long id, UpdateUserRequest request) {
         return userRepository.findById(id).map(user -> {
-            if (request.getFirstName() != null) user.setFirstName(request.getFirstName());
-            if (request.getLastName() != null) user.setLastName(request.getLastName());
-            if (request.getPhoneNumber() != null) user.setPhoneNumber(request.getPhoneNumber());
-            if (request.getAvatarUrl() != null) user.setAvatarUrl(request.getAvatarUrl());
-            if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
-                user.setPassword(passwordEncoder.encode(request.getPassword()));
-            }
+            if (request.getFirstName() != null)
+                user.setFirstName(request.getFirstName());
+            if (request.getLastName() != null)
+                user.setLastName(request.getLastName());
+            if (request.getPhoneNumber() != null)
+                user.setPhoneNumber(request.getPhoneNumber());
+            if (request.getAvatarUrl() != null)
+                user.setAvatarUrl(request.getAvatarUrl());
             return userRepository.save(user);
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+    }
+
+    public User updateUserRole(Long id, Role role) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        user.setRole(role);
+        return userRepository.save(user);
     }
 
     public void deleteUser(Long id) {
@@ -81,7 +76,6 @@ public class UserService {
                 user.getAvatarUrl(),
                 user.getRole(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
-        );
+                user.getUpdatedAt());
     }
 }

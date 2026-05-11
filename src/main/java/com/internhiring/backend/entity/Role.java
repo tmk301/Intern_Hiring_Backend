@@ -2,5 +2,6 @@ package com.internhiring.backend.entity;
 
 public enum Role {
     ADMIN,
-    USER
+    CANDIDATE,
+    RECRUITER
 }

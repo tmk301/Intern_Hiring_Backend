@@ -1,7 +1,9 @@
 package com.internhiring.backend.controller;
 
+import com.internhiring.backend.dto.UpdateRoleRequest;
 import com.internhiring.backend.dto.UpdateUserRequest;
 import com.internhiring.backend.dto.UserResponse;
+import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.service.UserService;
@@ -59,6 +61,15 @@ public class UserController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateUserRequest request) {
         User updatedUser = userService.updateUser(id, request);
+        return ResponseEntity.ok(userService.mapToUserResponse(updatedUser));
+    }
+
+    @PutMapping("/{id}/role")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserResponse> updateUserRole(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateRoleRequest request) {
+        User updatedUser = userService.updateUserRole(id, request.getRole());
         return ResponseEntity.ok(userService.mapToUserResponse(updatedUser));
     }
 

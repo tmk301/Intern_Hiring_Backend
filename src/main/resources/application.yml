@@ -21,17 +21,41 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
-jwt:
-  secret: ${JWT_SECRET}
-  expirationMs: ${JWT_EXPIRATION}
-
-cors:
-  allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
-
 logging:
   level:
     com.internhiring.backend: INFO
 
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+
+# Admin seed account
 admin:
-  email: ${ADMIN_EMAIL:admin@gmail.com}
-  password: ${ADMIN_PASSWORD:admin123}
+  email: ${ADMIN_EMAIL:admin@intern_hiring.com}
+  password: ${ADMIN_PASSWORD:123456789}
+
+# Supabase Configuration
+supabase:
+  project-ref: ${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}
+  anon-key: ${SUPABASE_ANON}
+  service-role-key: ${SUPABASE_SERVICE_ROLE}
+  jwks-uri: https://${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}.supabase.co/auth/v1/jwt/jwks
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  h2:
+    console:
+      enabled: true
