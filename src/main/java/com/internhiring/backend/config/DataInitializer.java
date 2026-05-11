@@ -22,7 +22,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
-    @Value("${admin.email:admin@intern_hiring.com}")
+    @Value("${admin.email:admin@intern-hiring.com}")
     private String adminEmail;
 
     @Value("${admin.password:123456789}")
