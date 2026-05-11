@@ -28,7 +28,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
                 return org.springframework.security.core.userdetails.User.builder()
                                 .username(user.getEmail())
-                                .password(user.getPassword())
+                                .password("")
                                 .authorities(Collections.singletonList(
                                                 new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
                                 .build();
@@ -43,7 +43,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
                 return org.springframework.security.core.userdetails.User.builder()
                                 .username(user.getEmail())
-                                .password(user.getPassword() != null ? user.getPassword() : "")
+                                .password("")
                                 .authorities(Collections.singletonList(
                                                 new SimpleGrantedAuthority("ROLE_" + user.getRole().name())))
                                 .build();

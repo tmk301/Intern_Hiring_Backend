@@ -1,6 +1,5 @@
 package com.internhiring.backend.config;
 
-import com.internhiring.backend.security.CustomUserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.internhiring.backend.security.JwtAuthFilter;
@@ -28,7 +27,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final CustomUserDetailsService userDetailsService;
     private final JwtAuthFilter jwtAuthFilter;
 
     @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
