@@ -1,9 +1,15 @@
 package com.internhiring.backend.dto;
 
+import org.springframework.cglib.core.Local;
+
+import com.internhiring.backend.entity.Gender;
+
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.time.LocalDate;
+
 
 @Data
 @NoArgsConstructor
@@ -21,4 +27,7 @@ public class UpdateUserRequest {
 
     @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
     private String avatarUrl;
+
+    private LocalDate dob;
+    private Gender gender;
 }
