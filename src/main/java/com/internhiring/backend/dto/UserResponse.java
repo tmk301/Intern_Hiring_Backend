@@ -1,10 +1,12 @@
 package com.internhiring.backend.dto;
 
+import com.internhiring.backend.entity.Gender;
 import com.internhiring.backend.entity.Role;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -17,6 +19,9 @@ public class UserResponse {
     private String lastName;
     private String phoneNumber;
     private String avatarUrl;
+    private String cvUrl;
+    private Gender gender;
+    private LocalDate dob;
     private Role role;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
