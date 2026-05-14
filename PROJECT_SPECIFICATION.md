@@ -1,6 +1,6 @@
 # 📖 ĐẶC TẢ DỰ ÁN — INTERN HIRING BACKEND
 
-> **Phiên bản:** 1.0 · **Cập nhật:** 11/05/2026
+> **Phiên bản:** 1.1 · **Cập nhật:** 14/05/2026
 > **Dành cho:** Intern mới tham gia dự án
 
 ---
@@ -71,6 +71,7 @@ Intern_Hiring_Backend/
     │   │   │   ├── UpdateUserRequest.java      # DTO cập nhật thông tin user
     │   │   │   └── UserResponse.java           # DTO trả về cho client
     │   │   ├── entity/
+    │   │   │   ├── Gender.java                 # Enum giới tính
     │   │   │   ├── Role.java                   # Enum vai trò
     │   │   │   └── User.java                   # Entity bảng users
     │   │   ├── exception/
@@ -110,6 +111,16 @@ Intern_Hiring_Backend/
 
 ### 3.2 Package `entity/` — Mô hình dữ liệu
 
+#### `Gender.java` — Enum giới tính
+
+```java
+public enum Gender {
+    MALE,       // Nam
+    FEMALE,     // Nữ
+    OTHER       // Khác
+}
+```
+
 #### `Role.java` — Enum phân quyền
 
 ```java
@@ -131,6 +142,9 @@ public enum Role {
 | `lastName` | `String` | `last_name` | Họ |
 | `phoneNumber` | `String` | `phone_number` | Số điện thoại |
 | `avatarUrl` | `String` | `avatar_url` | URL ảnh đại diện |
+| `gender` | `Gender` | `gender` (STRING) | Giới tính |
+| `dob` | `LocalDate` | `dob` | Ngày sinh |
+| `cvUrl` | `String` | `cv_url` | URL file CV |
 | `role` | `Role` | `role` (STRING) | Vai trò người dùng |
 | `createdAt` | `LocalDateTime` | `created_at` | Tự động gán khi tạo |
 | `updatedAt` | `LocalDateTime` | `updated_at` | Tự động cập nhật |
@@ -162,6 +176,9 @@ public enum Role {
 | `lastName` | `String` | `@Size(max=100)` | ❌ |
 | `phoneNumber` | `String` | `@Size(max=20)` | ❌ |
 | `avatarUrl` | `String` | `@Size(max=500)` | ❌ |
+| `cvUrl` | `String` | `@Size(max=500)` | ❌ |
+| `dob` | `LocalDate` | `@Past` | ❌ |
+| `gender` | `Gender` | — | ❌ |
 
 > Chỉ các trường **không null** trong request mới được cập nhật (partial update).
 
@@ -175,6 +192,9 @@ public enum Role {
 | `lastName` | `String` | Họ |
 | `phoneNumber` | `String` | SĐT |
 | `avatarUrl` | `String` | URL avatar |
+| `cvUrl` | `String` | URL file CV |
+| `gender` | `Gender` | Giới tính |
+| `dob` | `LocalDate` | Ngày sinh |
 | `role` | `Role` | Vai trò |
 | `createdAt` | `LocalDateTime` | Ngày tạo |
 | `updatedAt` | `LocalDateTime` | Ngày cập nhật |
@@ -357,6 +377,9 @@ Authorization: Bearer <supabase_jwt_token>
   "lastName": "Van A",
   "phoneNumber": "0912345678",
   "avatarUrl": null,
+  "cvUrl": null,
+  "gender": null,
+  "dob": null,
   "role": "CANDIDATE",
   "createdAt": "2026-05-10T10:30:00",
   "updatedAt": "2026-05-10T10:30:00"
@@ -393,6 +416,9 @@ Base path: `/api/users`
     "lastName": "Admin",
     "phoneNumber": "0123456789",
     "avatarUrl": null,
+    "cvUrl": null,
+    "gender": null,
+    "dob": null,
     "role": "ADMIN",
     "createdAt": "2026-05-01T08:00:00",
     "updatedAt": "2026-05-01T08:00:00"
@@ -404,6 +430,9 @@ Base path: `/api/users`
     "lastName": "Thi B",
     "phoneNumber": null,
     "avatarUrl": null,
+    "cvUrl": "https://example.com/cv.pdf",
+    "gender": "FEMALE",
+    "dob": "2003-06-15",
     "role": "CANDIDATE",
     "createdAt": "2026-05-10T14:00:00",
     "updatedAt": "2026-05-10T14:00:00"
@@ -440,7 +469,10 @@ Base path: `/api/users`
   "firstName": "Nguyen Updated",
   "lastName": "Van B",
   "phoneNumber": "0987654321",
-  "avatarUrl": "https://example.com/avatar.jpg"
+  "avatarUrl": "https://example.com/avatar.jpg",
+  "cvUrl": "https://example.com/cv.pdf",
+  "dob": "2003-06-15",
+  "gender": "MALE"
 }
 ```
 
