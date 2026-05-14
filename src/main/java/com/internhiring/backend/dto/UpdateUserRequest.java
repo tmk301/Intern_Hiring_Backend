@@ -1,15 +1,13 @@
 package com.internhiring.backend.dto;
 
-import org.springframework.cglib.core.Local;
-
 import com.internhiring.backend.entity.Gender;
 
+import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.time.LocalDate;
-
 
 @Data
 @NoArgsConstructor
@@ -30,8 +28,9 @@ public class UpdateUserRequest {
 
     @Size(max = 500, message = "CV URL must not exceed 500 characters")
     private String cvUrl;
-    
+
+    @Past(message = "Date of birth must be in the past")
     private LocalDate dob;
+
     private Gender gender;
-    
 }
