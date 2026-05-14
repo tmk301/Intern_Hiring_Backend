@@ -59,6 +59,9 @@ public class User {
     @Column(name = "dob")
     private LocalDate dob;
 
+    @Column(name = "cv_url")
+    private String cvUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;

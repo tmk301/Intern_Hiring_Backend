@@ -53,6 +53,8 @@ public class UserService {
                 user.setGender(request.getGender());
             if (request.getDob() != null)
                 user.setDob(request.getDob());
+            if (request.getCvUrl() != null)
+                user.setCvUrl(request.getCvUrl());
             return userRepository.save(user);
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
@@ -79,6 +81,7 @@ public class UserService {
                 user.getLastName(),
                 user.getPhoneNumber(),
                 user.getAvatarUrl(),
+                user.getCvUrl(),
                 user.getGender(),
                 user.getDob(),
                 user.getRole(),

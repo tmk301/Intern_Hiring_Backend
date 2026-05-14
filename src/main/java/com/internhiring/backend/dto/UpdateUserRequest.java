@@ -28,6 +28,10 @@ public class UpdateUserRequest {
     @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
     private String avatarUrl;
 
+    @Size(max = 500, message = "CV URL must not exceed 500 characters")
+    private String cvUrl;
+    
     private LocalDate dob;
     private Gender gender;
+    
 }
