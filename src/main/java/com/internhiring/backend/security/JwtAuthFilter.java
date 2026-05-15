@@ -60,6 +60,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                 authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
+                if (userDetails instanceof AuthenticatedUser authUser && !authUser.isAccountNonLocked() && !authUser.isAdmin()) {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"error\":\"Forbidden\",\"message\":\"Account is restricted\"}");
+                    return;
+                }
+
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (Exception e) {

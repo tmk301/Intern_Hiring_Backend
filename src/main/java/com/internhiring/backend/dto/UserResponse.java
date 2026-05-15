@@ -23,6 +23,7 @@ public class UserResponse {
     private Gender gender;
     private LocalDate dob;
     private Role role;
+    private boolean restricted;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
