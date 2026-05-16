@@ -40,6 +40,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth ->
                 auth.requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/health").permitAll()
+                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/categories/**").permitAll()
+                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
                     .anyRequest().authenticated()
             );
 
