@@ -33,4 +33,6 @@ public class UpdateUserRequest {
     private LocalDate dob;
 
     private Gender gender;
+
+    private String themeColor;
 }

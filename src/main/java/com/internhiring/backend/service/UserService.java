@@ -56,6 +56,8 @@ public class UserService {
                 user.setDob(request.getDob());
             if (request.getCvUrl() != null)
                 user.setCvUrl(request.getCvUrl());
+            if (request.getThemeColor() != null)
+                user.setThemeColor(request.getThemeColor());
             return userRepository.save(user);
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
@@ -95,6 +97,7 @@ public class UserService {
                 user.getCvUrl(),
                 user.getGender(),
                 user.getDob(),
+                user.getThemeColor(),
                 user.getRole(),
                 user.isRestricted(),
                 user.getCreatedAt(),

@@ -22,6 +22,7 @@ public class UserResponse {
     private String cvUrl;
     private Gender gender;
     private LocalDate dob;
+    private String themeColor;
     private Role role;
     private boolean restricted;
     private LocalDateTime createdAt;
