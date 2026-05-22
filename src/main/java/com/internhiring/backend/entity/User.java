@@ -62,6 +62,9 @@ public class User {
     @Column(name = "cv_url")
     private String cvUrl;
 
+    @Column(name = "theme_color")
+    private String themeColor;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;

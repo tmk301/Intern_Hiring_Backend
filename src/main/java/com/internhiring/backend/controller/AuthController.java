@@ -1,7 +1,7 @@
 package com.internhiring.backend.controller;
 
 import com.internhiring.backend.entity.User;
-import com.internhiring.backend.security.JwksVerificationService;
+import com.internhiring.backend.security.SupabaseTokenVerificationService;
 import com.internhiring.backend.service.SupabaseUserSyncService;
 import com.internhiring.backend.service.UserService;
 import io.jsonwebtoken.Claims;
@@ -19,7 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuthController {
 
-    private final JwksVerificationService jwksVerificationService;
+    private final SupabaseTokenVerificationService tokenVerificationService;
     private final SupabaseUserSyncService supabaseUserSyncService;
     private final UserService userService;
 
@@ -32,7 +32,7 @@ public class AuthController {
 
         String token = authHeader.substring(7);
         try {
-            Claims claims = jwksVerificationService.verifyToken(token);
+            Claims claims = tokenVerificationService.verifyToken(token);
             String supabaseIdStr = claims.getSubject();
             String email = claims.get("email", String.class);
             UUID supabaseId = UUID.fromString(supabaseIdStr);
