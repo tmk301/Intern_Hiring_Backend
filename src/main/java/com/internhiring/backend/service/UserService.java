@@ -8,6 +8,7 @@ import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -66,6 +67,16 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    public User setUserRestriction(Long id, boolean restricted, String adminEmail) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        if (user.getEmail().equals(adminEmail)) {
+            throw new AccessDeniedException("Admin cannot restrict their own account");
+        }
+        user.setRestricted(restricted);
+        return userRepository.save(user);
+    }
+
     public void deleteUser(Long id) {
         if (!userRepository.existsById(id)) {
             throw new UserNotFoundException("User not found with id: " + id);
@@ -85,6 +96,7 @@ public class UserService {
                 user.getGender(),
                 user.getDob(),
                 user.getRole(),
+                user.isRestricted(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());
     }

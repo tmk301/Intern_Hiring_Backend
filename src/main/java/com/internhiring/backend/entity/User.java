@@ -74,6 +74,9 @@ public class User {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "restricted", nullable = false, columnDefinition = "boolean default false")
+    private boolean restricted = false;
+
     @Column(name = "deleted", nullable = false, columnDefinition = "boolean default false")
     private boolean deleted = false;
 }
