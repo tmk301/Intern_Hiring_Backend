@@ -24,7 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
-    private final JwksVerificationService jwksVerificationService;
+    private final SupabaseTokenVerificationService tokenVerificationService;
     private final CustomUserDetailsService userDetailsService;
 
     @Override
@@ -33,8 +33,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             String jwt = parseJwt(request);
             if (jwt != null) {
-                // Verify JWT using Supabase JWKS
-                Claims claims = jwksVerificationService.verifyToken(jwt);
+                Claims claims = tokenVerificationService.verifyToken(jwt);
                 
                 String supabaseId = claims.getSubject(); // 'sub' claim
                 String email = claims.get("email", String.class);
