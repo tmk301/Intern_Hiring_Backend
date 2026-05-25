@@ -2,5 +2,9 @@ package com.internhiring.backend.entity;
 
 public enum JobStatus {
     ACTIVE,
-    TRASHED
+    HIDDEN,
+    TRASHED,
+    PENDING,
+    APPROVED,
+    REJECTED
 }
