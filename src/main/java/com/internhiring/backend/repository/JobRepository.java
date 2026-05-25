@@ -5,9 +5,15 @@ import com.internhiring.backend.entity.JobStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
+
 
 public interface JobRepository extends JpaRepository<Job, Long> {
     List<Job> findAllByOrderByCreatedAtDesc();
 
     List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status);
+
+    List<Job> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(String status);
+
+    Optional<Job> findByIdAndDeletedAtIsNull(Long id);
 }

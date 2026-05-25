@@ -60,7 +60,7 @@ public class Job {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private JobStatus status = JobStatus.ACTIVE;
+    private JobStatus status = JobStatus.PENDING;
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
