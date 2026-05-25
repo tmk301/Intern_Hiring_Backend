@@ -33,15 +33,15 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        job.setStatus(JobStatus.PENDING);
+        job.setStatus(JobStatus.ACTIVE);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
     }
 
     @Transactional
     public RecruiterJobResponse updateStatus(User recruiter, Long id, JobStatus status) {
-        if (status != JobStatus.HIDDEN && status != JobStatus.PENDING) {
-            throw new IllegalArgumentException("Recruiters can only hide jobs or resubmit them for review");
+        if (status != JobStatus.HIDDEN && status != JobStatus.ACTIVE) {
+            throw new IllegalArgumentException("Recruiters can only hide or show their jobs");
         }
 
         Job job = findOwnJob(recruiter, id);
