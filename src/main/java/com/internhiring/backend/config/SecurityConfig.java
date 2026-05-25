@@ -42,6 +42,7 @@ public class SecurityConfig {
                     .requestMatchers("/api/health").permitAll()
                     .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/categories/**").permitAll()
                     .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
+                    .requestMatchers("/api/moderator/**").hasAnyRole("MODERATOR", "ADMIN")
                     .anyRequest().authenticated()
             );
 
