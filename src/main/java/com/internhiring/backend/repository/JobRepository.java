@@ -13,7 +13,7 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status);
 
-    List<Job> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(String status);
+    List<Job> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(JobStatus status);
 
     Optional<Job> findByIdAndDeletedAtIsNull(Long id);
 }

@@ -62,9 +62,9 @@ public class RecruiterApplicationService {
         application.setStatus(Boolean.TRUE.equals(request.approved())
                 ? RecruiterApplicationStatus.APPROVED
                 : RecruiterApplicationStatus.REJECTED);
-        application.setReviewNote(request.reviewNote());
-        application.setReviewedBy(reviewer);
-        application.setReviewedAt(LocalDateTime.now());
+        // application.setReviewNote(request.reviewNote());
+        // application.setReviewedBy(reviewer);
+        // application.setReviewedAt(LocalDateTime.now());
 
         if (application.getStatus() == RecruiterApplicationStatus.APPROVED) {
             User applicant = application.getApplicant();
@@ -107,16 +107,16 @@ public class RecruiterApplicationService {
     }
 
     private RecruiterApplicationResponse toResponse(RecruiterApplication application) {
-        User reviewedBy = application.getReviewedBy();
+        // User reviewedBy = application.getReviewedBy();
         return new RecruiterApplicationResponse(
                 application.getId(),
                 application.getApplicant().getId(),
                 application.getApplicant().getEmail(),
                 application.getFormData(),
                 application.getStatus(),
-                application.getReviewNote(),
-                reviewedBy == null ? null : reviewedBy.getId(),
-                application.getReviewedAt(),
+                // application.getReviewNote(),
+                // reviewedBy == null ? null : reviewedBy.getId(),
+                // application.getReviewedAt(),
                 application.getCreatedAt());
     }
 }

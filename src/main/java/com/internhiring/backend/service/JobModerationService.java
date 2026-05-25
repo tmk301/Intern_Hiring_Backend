@@ -17,14 +17,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JobModerationService {
 
-    private static final String STATUS_PENDING_REVIEW = "PENDING";
-
     private final JobRepository jobRepository;
 
     @Transactional(readOnly = true)
     public List<ModeratorJobResponse> getPendingJobs() {
         return jobRepository
-                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW)
+                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(JobStatus.PENDING)
                 .stream()
                 .map(ModeratorJobResponse::from)
                 .toList();
@@ -40,7 +38,7 @@ public class JobModerationService {
     public ModeratorJobResponse approveJob(Long jobId) {
         Job job = findActiveJob(jobId);
 
-        if (!STATUS_PENDING_REVIEW.equals(job.getStatus())) {
+        if (job.getStatus() != JobStatus.PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Chỉ có thể duyệt JD đang chờ duyệt"
@@ -58,7 +56,7 @@ public class JobModerationService {
     public ModeratorJobResponse rejectJob(Long jobId) {
         Job job = findActiveJob(jobId);
 
-        if (!STATUS_PENDING_REVIEW.equals(job.getStatus())) {
+        if (job.getStatus() != JobStatus.PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Chỉ có thể từ chối JD đang chờ duyệt"
