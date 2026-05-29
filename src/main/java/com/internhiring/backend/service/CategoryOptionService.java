@@ -51,7 +51,7 @@ public class CategoryOptionService {
         option.setActive(request.active());
     }
 
-    private CategoryOptionResponse toResponse(CategoryOption option) {
+    public CategoryOptionResponse toResponse(CategoryOption option) {
         return new CategoryOptionResponse(
                 option.getId(),
                 option.getCategoryKey(),

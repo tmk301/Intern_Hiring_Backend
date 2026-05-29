@@ -74,7 +74,7 @@ public class RecruiterFormFieldService {
         return trimmed;
     }
 
-    private RecruiterFormFieldResponse toResponse(RecruiterFormField field) {
+    public RecruiterFormFieldResponse toResponse(RecruiterFormField field) {
         return new RecruiterFormFieldResponse(
                 field.getId(),
                 field.getName(),

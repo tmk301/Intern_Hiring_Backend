@@ -85,7 +85,7 @@ public class JobService {
         job.setDescription(trimToNull(request.description()));
     }
 
-    private AdminJobResponse toResponse(Job job) {
+    public AdminJobResponse toResponse(Job job) {
         User recruiter = job.getRecruiter();
         return new AdminJobResponse(
                 job.getId(),
