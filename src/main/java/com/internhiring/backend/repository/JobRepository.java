@@ -10,7 +10,7 @@ import java.util.Optional;
 public interface JobRepository extends JpaRepository<Job, Long> {
     List<Job> findAllByOrderByCreatedAtDesc();
 
-    List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status);
+    List<Job> findByStatusAndHiddenFalseAndDeletedAtIsNullOrderByCreatedAtDesc(JobStatus status);
 
     List<Job> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(JobStatus status);
 
@@ -19,4 +19,6 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     List<Job> findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long recruiterId);
 
     Optional<Job> findByIdAndRecruiterIdAndDeletedAtIsNull(Long id, Long recruiterId);
+
+    List<Job> findByDeletedAtIsNullOrderByCreatedAtDesc();
 }

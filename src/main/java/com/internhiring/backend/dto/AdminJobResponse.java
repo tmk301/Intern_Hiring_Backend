@@ -15,6 +15,7 @@ public record AdminJobResponse(
         String type,
         String salary,
         JobStatus status,
+        boolean hidden,
         String description,
         LocalDateTime createdAt,
         LocalDateTime deletedAt

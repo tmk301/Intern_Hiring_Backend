@@ -33,19 +33,16 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        job.setStatus(JobStatus.ACTIVE);
+        job.setStatus(JobStatus.PENDING);
+        job.setHidden(false);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
     }
 
     @Transactional
-    public RecruiterJobResponse updateStatus(User recruiter, Long id, JobStatus status) {
-        if (status != JobStatus.HIDDEN && status != JobStatus.ACTIVE) {
-            throw new IllegalArgumentException("Recruiters can only hide or show their jobs");
-        }
-
+    public RecruiterJobResponse updateHidden(User recruiter, Long id, boolean hidden) {
         Job job = findOwnJob(recruiter, id);
-        job.setStatus(status);
+        job.setHidden(hidden);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
     }
@@ -53,7 +50,6 @@ public class RecruiterJobService {
     @Transactional
     public void trashJob(User recruiter, Long id) {
         Job job = findOwnJob(recruiter, id);
-        job.setStatus(JobStatus.TRASHED);
         job.setDeletedAt(LocalDateTime.now());
         jobRepository.save(job);
     }

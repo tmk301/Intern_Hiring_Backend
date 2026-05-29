@@ -16,6 +16,7 @@ public record RecruiterJobResponse(
         String salary,
         String description,
         String status,
+        boolean hidden,
         @JsonProperty("created_at") LocalDateTime createdAt,
         @JsonProperty("updated_at") LocalDateTime updatedAt,
         @JsonProperty("deleted_at") LocalDateTime deletedAt
@@ -32,6 +33,7 @@ public record RecruiterJobResponse(
                 job.getSalary(),
                 job.getDescription(),
                 job.getStatus() == null ? null : job.getStatus().name(),
+                job.isHidden(),
                 job.getCreatedAt(),
                 job.getUpdatedAt(),
                 job.getDeletedAt()

@@ -25,7 +25,7 @@ public class JobService {
     public List<AdminJobResponse> getJobs(boolean includeTrash) {
         List<Job> jobs = includeTrash
                 ? jobRepository.findAllByOrderByCreatedAtDesc()
-                : jobRepository.findByStatusOrderByCreatedAtDesc(JobStatus.ACTIVE);
+                : jobRepository.findByDeletedAtIsNullOrderByCreatedAtDesc();
         return jobs.stream().map(this::toResponse).toList();
     }
 
@@ -33,7 +33,8 @@ public class JobService {
     public AdminJobResponse createJob(AdminJobRequest request) {
         Job job = new Job();
         applyRequest(job, request);
-        job.setStatus(JobStatus.ACTIVE);
+        job.setStatus(JobStatus.APPROVED);
+        job.setHidden(false);
         job.setDeletedAt(null);
         return toResponse(jobRepository.save(job));
     }
@@ -41,7 +42,6 @@ public class JobService {
     @Transactional
     public AdminJobResponse trashJob(Long id) {
         Job job = findJob(id);
-        job.setStatus(JobStatus.TRASHED);
         job.setDeletedAt(LocalDateTime.now());
         return toResponse(jobRepository.save(job));
     }
@@ -49,7 +49,6 @@ public class JobService {
     @Transactional
     public AdminJobResponse restoreJob(Long id) {
         Job job = findJob(id);
-        job.setStatus(JobStatus.ACTIVE);
         job.setDeletedAt(null);
         return toResponse(jobRepository.save(job));
     }
@@ -57,7 +56,7 @@ public class JobService {
     @Transactional
     public void deleteJobPermanently(Long id) {
         Job job = findJob(id);
-        if (job.getStatus() != JobStatus.TRASHED && job.getDeletedAt() == null) {
+        if (job.getDeletedAt() == null) {
             throw new IllegalArgumentException("Trash job before permanent delete");
         }
         jobRepository.delete(job);
@@ -98,6 +97,7 @@ public class JobService {
                 job.getType(),
                 job.getSalary(),
                 job.getStatus(),
+                job.isHidden(),
                 job.getDescription(),
                 job.getCreatedAt(),
                 job.getDeletedAt());

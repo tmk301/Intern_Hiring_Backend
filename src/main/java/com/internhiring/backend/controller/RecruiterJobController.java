@@ -2,7 +2,7 @@ package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
-import com.internhiring.backend.dto.UpdateJobStatusRequest;
+import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
@@ -46,12 +46,12 @@ public class RecruiterJobController {
         return recruiterJobService.createJob(currentUser(principal), request);
     }
 
-    @PatchMapping("/{id}/status")
-    public RecruiterJobResponse updateStatus(
+    @PatchMapping("/{id}/hidden")
+    public RecruiterJobResponse updateHidden(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable Long id,
-            @Valid @RequestBody UpdateJobStatusRequest request) {
-        return recruiterJobService.updateStatus(currentUser(principal), id, request.status());
+            @Valid @RequestBody UpdateJobHiddenRequest request) {
+        return recruiterJobService.updateHidden(currentUser(principal), id, request.hidden());
     }
 
     @DeleteMapping("/{id}")
