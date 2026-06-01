@@ -45,15 +45,15 @@ public class RecruiterApplication {
     @Column(name = "status", nullable = false)
     private RecruiterApplicationStatus status = RecruiterApplicationStatus.PENDING;
 
-    // @Column(name = "review_note")
-    // private String reviewNote;
+    @Column(name = "review_note")
+    private String reviewNote;
 
-    // @ManyToOne(fetch = FetchType.LAZY)
-    // @JoinColumn(name = "reviewed_by_id")
-    // private User reviewedBy;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by_id")
+    private User reviewedBy;
 
-    // @Column(name = "reviewed_at")
-    // private LocalDateTime reviewedAt;
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

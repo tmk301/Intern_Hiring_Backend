@@ -5,10 +5,13 @@ import com.internhiring.backend.dto.RecruiterApplicationResponse;
 import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldResponse;
+import com.internhiring.backend.entity.AuditAction;
+import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
+import com.internhiring.backend.service.AuditLogService;
 import com.internhiring.backend.service.RecruiterApplicationService;
 import com.internhiring.backend.service.RecruiterFormFieldService;
 import jakarta.validation.Valid;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/recruiter")
@@ -36,6 +40,7 @@ public class RecruiterApplicationController {
     private final RecruiterFormFieldService fieldService;
     private final RecruiterApplicationService applicationService;
     private final UserRepository userRepository;
+    private final AuditLogService auditLogService;
 
     @GetMapping("/form-fields")
     public ResponseEntity<List<RecruiterFormFieldResponse>> getFields(
@@ -46,7 +51,14 @@ public class RecruiterApplicationController {
     @PostMapping("/form-fields")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<RecruiterFormFieldResponse> createField(@Valid @RequestBody RecruiterFormFieldRequest request) {
-        return ResponseEntity.ok(fieldService.create(request));
+        RecruiterFormFieldResponse response = fieldService.create(request);
+        auditLogService.record(
+                AuditAction.RECRUITER_FORM_FIELD_CREATED,
+                AuditTargetType.RECRUITER_FORM_FIELD,
+                response.id(),
+                "Created recruiter form field " + response.label(),
+                Map.of("name", response.name(), "label", response.label()));
+        return ResponseEntity.ok(response);
     }
 
     @PutMapping("/form-fields/{id}")
@@ -54,13 +66,26 @@ public class RecruiterApplicationController {
     public ResponseEntity<RecruiterFormFieldResponse> updateField(
             @PathVariable Long id,
             @Valid @RequestBody RecruiterFormFieldRequest request) {
-        return ResponseEntity.ok(fieldService.update(id, request));
+        RecruiterFormFieldResponse response = fieldService.update(id, request);
+        auditLogService.record(
+                AuditAction.RECRUITER_FORM_FIELD_UPDATED,
+                AuditTargetType.RECRUITER_FORM_FIELD,
+                id,
+                "Updated recruiter form field " + response.label(),
+                Map.of("name", response.name(), "label", response.label()));
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/form-fields/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteField(@PathVariable Long id) {
         fieldService.delete(id);
+        auditLogService.record(
+                AuditAction.RECRUITER_FORM_FIELD_DELETED,
+                AuditTargetType.RECRUITER_FORM_FIELD,
+                id,
+                "Deleted recruiter form field " + id,
+                Map.of("fieldId", String.valueOf(id)));
         return ResponseEntity.noContent().build();
     }
 
@@ -85,7 +110,15 @@ public class RecruiterApplicationController {
             @PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody RecruiterApplicationReviewRequest request) {
-        return ResponseEntity.ok(applicationService.review(id, currentUser(principal), request));
+        RecruiterApplicationResponse response = applicationService.review(id, currentUser(principal), request);
+        boolean approved = Boolean.TRUE.equals(request.approved());
+        auditLogService.record(
+                approved ? AuditAction.RECRUITER_APPLICATION_APPROVED : AuditAction.RECRUITER_APPLICATION_REJECTED,
+                AuditTargetType.RECRUITER_APPLICATION,
+                id,
+                (approved ? "Approved" : "Rejected") + " recruiter application from " + response.applicantEmail(),
+                Map.of("applicantEmail", response.applicantEmail(), "status", response.status().name()));
+        return ResponseEntity.ok(response);
     }
 
     private User currentUser(AuthenticatedUser principal) {

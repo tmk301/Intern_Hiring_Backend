@@ -11,8 +11,8 @@ public record RecruiterApplicationResponse(
         String applicantEmail,
         Map<String, String> formData,
         RecruiterApplicationStatus status,
-        // String reviewNote,
-        // Long reviewedById,
-        // LocalDateTime reviewedAt,
+        String reviewNote,
+        Long reviewedById,
+        LocalDateTime reviewedAt,
         LocalDateTime createdAt) {
 }

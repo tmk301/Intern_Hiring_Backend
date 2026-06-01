@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 @Service
 @RequiredArgsConstructor
@@ -47,21 +49,37 @@ public class RecruiterFormFieldService {
     }
 
     private void apply(RecruiterFormField field, RecruiterFormFieldRequest request) {
+        String validationRegex = normalizeRegex(request.validationRegex());
         field.setName(request.name().trim());
         field.setLabel(request.label().trim());
-        field.setType(request.type());
+        field.setValidationRegex(validationRegex);
         field.setPlaceholder(request.placeholder());
         field.setRequired(request.required());
         field.setSortOrder(request.sortOrder());
         field.setActive(request.active());
     }
 
-    private RecruiterFormFieldResponse toResponse(RecruiterFormField field) {
+    private String normalizeRegex(String validationRegex) {
+        if (validationRegex == null || validationRegex.isBlank()) {
+            return null;
+        }
+
+        String trimmed = validationRegex.trim();
+        try {
+            Pattern.compile(trimmed);
+        } catch (PatternSyntaxException error) {
+            throw new IllegalArgumentException("Invalid validation regex: " + error.getDescription());
+        }
+
+        return trimmed;
+    }
+
+    public RecruiterFormFieldResponse toResponse(RecruiterFormField field) {
         return new RecruiterFormFieldResponse(
                 field.getId(),
                 field.getName(),
                 field.getLabel(),
-                field.getType(),
+                field.getValidationRegex(),
                 field.getPlaceholder(),
                 field.isRequired(),
                 field.getSortOrder(),

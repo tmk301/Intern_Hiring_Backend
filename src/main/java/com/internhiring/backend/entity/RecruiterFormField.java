@@ -36,6 +36,9 @@ public class RecruiterFormField {
     @Column(name = "label", nullable = false)
     private String label;
 
+    @Column(name = "validation_regex")
+    private String validationRegex;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false)
     private RecruiterFormFieldType type = RecruiterFormFieldType.TEXT;

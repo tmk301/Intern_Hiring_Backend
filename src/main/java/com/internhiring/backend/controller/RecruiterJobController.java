@@ -2,59 +2,62 @@ package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
-import com.internhiring.backend.dto.UpdateJobStatusRequest;
+import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
 import com.internhiring.backend.service.RecruiterJobService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/recruiter/jobs")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('RECRUITER','ADMIN')")
 public class RecruiterJobController {
 
-    private final RecruiterJobService jobService;
+    private final RecruiterJobService recruiterJobService;
     private final UserRepository userRepository;
 
     @GetMapping
-    @PreAuthorize("hasRole('RECRUITER')")
-    public ResponseEntity<List<RecruiterJobResponse>> listJobs(
-            @AuthenticationPrincipal AuthenticatedUser principal) {
-        return ResponseEntity.ok(jobService.listJobs(currentUser(principal)));
+    public List<RecruiterJobResponse> listJobs(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return recruiterJobService.listJobs(currentUser(principal));
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('RECRUITER')")
-    public ResponseEntity<RecruiterJobResponse> createJob(
+    @ResponseStatus(HttpStatus.CREATED)
+    public RecruiterJobResponse createJob(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody RecruiterJobRequest request) {
-        return ResponseEntity.ok(jobService.createJob(currentUser(principal), request));
+        return recruiterJobService.createJob(currentUser(principal), request);
     }
 
-    @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('RECRUITER')")
-    public ResponseEntity<RecruiterJobResponse> updateJobStatus(
-            @PathVariable Long id,
+    @PatchMapping("/{id}/hidden")
+    public RecruiterJobResponse updateHidden(
             @AuthenticationPrincipal AuthenticatedUser principal,
-            @Valid @RequestBody UpdateJobStatusRequest request) {
-        return ResponseEntity.ok(jobService.updateJobStatus(id, currentUser(principal), request.getStatus()));
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateJobHiddenRequest request) {
+        return recruiterJobService.updateHidden(currentUser(principal), id, request.hidden());
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('RECRUITER')")
-    public ResponseEntity<Void> deleteJob(
-            @PathVariable Long id,
-            @AuthenticationPrincipal AuthenticatedUser principal) {
-        jobService.deleteJob(id, currentUser(principal));
-        return ResponseEntity.noContent().build();
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void trashJob(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id) {
+        recruiterJobService.trashJob(currentUser(principal), id);
     }
 
     private User currentUser(AuthenticatedUser principal) {

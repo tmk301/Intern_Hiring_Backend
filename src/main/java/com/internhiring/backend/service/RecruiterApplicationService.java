@@ -6,7 +6,6 @@ import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
 import com.internhiring.backend.entity.RecruiterApplication;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
 import com.internhiring.backend.entity.RecruiterFormField;
-import com.internhiring.backend.entity.RecruiterFormFieldType;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.RecruiterApplicationRepository;
@@ -62,9 +61,9 @@ public class RecruiterApplicationService {
         application.setStatus(Boolean.TRUE.equals(request.approved())
                 ? RecruiterApplicationStatus.APPROVED
                 : RecruiterApplicationStatus.REJECTED);
-        // application.setReviewNote(request.reviewNote());
-        // application.setReviewedBy(reviewer);
-        // application.setReviewedAt(LocalDateTime.now());
+        application.setReviewNote(request.reviewNote());
+        application.setReviewedBy(reviewer);
+        application.setReviewedAt(LocalDateTime.now());
 
         if (application.getStatus() == RecruiterApplicationStatus.APPROVED) {
             User applicant = application.getApplicant();
@@ -88,11 +87,9 @@ public class RecruiterApplicationService {
             if (field.isRequired() && value.isBlank()) {
                 throw new IllegalArgumentException("Missing required field: " + field.getName());
             }
-            if (!value.isBlank() && field.getType() == RecruiterFormFieldType.EMAIL && !value.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-                throw new IllegalArgumentException("Invalid email field: " + field.getName());
-            }
-            if (!value.isBlank() && field.getType() == RecruiterFormFieldType.NUMBER && !value.matches("^-?\\d+(\\.\\d+)?$")) {
-                throw new IllegalArgumentException("Invalid number field: " + field.getName());
+            String validationRegex = field.getValidationRegex();
+            if (!value.isBlank() && validationRegex != null && !validationRegex.isBlank() && !value.matches(validationRegex)) {
+                throw new IllegalArgumentException("Invalid format for field: " + field.getName());
             }
             result.put(field.getName(), value);
         }
@@ -107,16 +104,16 @@ public class RecruiterApplicationService {
     }
 
     private RecruiterApplicationResponse toResponse(RecruiterApplication application) {
-        // User reviewedBy = application.getReviewedBy();
+        User reviewedBy = application.getReviewedBy();
         return new RecruiterApplicationResponse(
                 application.getId(),
                 application.getApplicant().getId(),
                 application.getApplicant().getEmail(),
                 application.getFormData(),
                 application.getStatus(),
-                // application.getReviewNote(),
-                // reviewedBy == null ? null : reviewedBy.getId(),
-                // application.getReviewedAt(),
+                application.getReviewNote(),
+                reviewedBy == null ? null : reviewedBy.getId(),
+                application.getReviewedAt(),
                 application.getCreatedAt());
     }
 }

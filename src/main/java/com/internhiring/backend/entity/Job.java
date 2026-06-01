@@ -62,6 +62,9 @@ public class Job {
     @Column(name = "status", nullable = false)
     private JobStatus status = JobStatus.PENDING;
 
+    @Column(name = "hidden", nullable = false, columnDefinition = "boolean default false")
+    private boolean hidden = false;
+
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 

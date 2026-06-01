@@ -14,25 +14,16 @@ public record ModeratorJobResponse(
         String salary,
         String type,
         String status,
-
+        boolean hidden,
         Long recruiterId,
         String recruiterName,
-
         String employerName,
         String employerEmail,
-
-        // Long reviewedById,
-        // String reviewedByName,
-        // LocalDateTime reviewedAt,
-        // String reviewNote,
-
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-
     public static ModeratorJobResponse from(Job job) {
         User recruiter = job.getRecruiter();
-        // User reviewedBy = job.getReviewedBy();
 
         return new ModeratorJobResponse(
                 job.getId(),
@@ -43,24 +34,17 @@ public record ModeratorJobResponse(
                 job.getSalary(),
                 job.getType(),
                 job.getStatus() != null ? job.getStatus().name() : null,
-
+                job.isHidden(),
                 recruiter != null ? recruiter.getId() : null,
-                recruiter != null ? getFullName(recruiter) : null,
-
+                recruiter != null ? fullName(recruiter) : null,
                 job.getEmployerName(),
                 job.getEmployerEmail(),
-
-                // reviewedBy != null ? reviewedBy.getId() : null,
-                // reviewedBy != null ? getFullName(reviewedBy) : null,
-                // job.getReviewedAt(),
-                // job.getReviewNote(),
-
                 job.getCreatedAt(),
                 job.getUpdatedAt()
         );
     }
 
-    private static String getFullName(User user) {
+    private static String fullName(User user) {
         String firstName = user.getFirstName() != null ? user.getFirstName() : "";
         String lastName = user.getLastName() != null ? user.getLastName() : "";
         String fullName = (firstName + " " + lastName).trim();

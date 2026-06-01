@@ -1,12 +1,7 @@
 package com.internhiring.backend.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
+import com.internhiring.backend.entity.JobStatus;
+import jakarta.validation.constraints.NotNull;
 
-@Data
-public class UpdateJobStatusRequest {
-
-    @NotBlank(message = "Status is required")
-    private String status;
-
+public record UpdateJobStatusRequest(@NotNull JobStatus status) {
 }
