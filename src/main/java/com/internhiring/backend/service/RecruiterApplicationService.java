@@ -14,6 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.internhiring.backend.repository.JobApplicationRepository;
+import com.internhiring.backend.entity.JobApplication;
+import com.internhiring.backend.dto.CandidateApplicationResponse;
+
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +32,7 @@ public class RecruiterApplicationService {
     private final RecruiterApplicationRepository repository;
     private final RecruiterFormFieldService fieldService;
     private final UserRepository userRepository;
+    private final JobApplicationRepository applicationRepository;
 
     public List<RecruiterApplicationResponse> getApplications(RecruiterApplicationStatus status) {
         List<RecruiterApplication> applications = status == null
@@ -115,5 +120,46 @@ public class RecruiterApplicationService {
                 reviewedBy == null ? null : reviewedBy.getId(),
                 application.getReviewedAt(),
                 application.getCreatedAt());
+    }
+
+    // // Duyet CV
+    // Lấy danh sách CV ứng tuyển của 1 Job
+    public List<CandidateApplicationResponse> getApplicationsForJob(Long jobId, Long recruiterId) {
+
+        String jobTitle = "Vị trí ID: " + jobId; //có thể thay bằng job.getTitle()
+
+        List<JobApplication> applications = applicationRepository.findByJobId(jobId);
+
+        return applications.stream().map(app -> {
+            User applicant = userRepository.findById(app.getApplicantId()).orElse(null);
+            String applicantName = (applicant != null) ? applicant.getFirstName() + " " + applicant.getLastName() : "Unknown";
+            String applicantEmail = (applicant != null) ? applicant.getEmail() : "Unknown";
+
+            return new CandidateApplicationResponse(
+                    app.getId(),
+                    app.getJobId(),
+                    jobTitle,
+                    app.getApplicantId(),
+                    applicantName,
+                    applicantEmail,
+                    app.getAppliedCvUrl(),
+                    app.getStatus(),
+                    app.getAppliedAt()
+            );
+        }).collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void updateApplicationStatus(Long jobId, Long applicationId, String status, Long recruiterId) {
+        JobApplication application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ ứng tuyển."));
+
+        if (!application.getJobId().equals(jobId)) {
+            throw new RuntimeException("Hồ sơ không khớp với công việc này.");
+        }
+
+        // Cập nhật trạng thái
+        application.setStatus(status);
+        applicationRepository.save(application);
     }
 }
