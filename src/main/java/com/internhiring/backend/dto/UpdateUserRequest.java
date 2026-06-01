@@ -8,6 +8,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.time.LocalDate;
+import com.internhiring.backend.entity.CvItem;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -26,8 +28,7 @@ public class UpdateUserRequest {
     @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
     private String avatarUrl;
 
-    @Size(max = 500, message = "CV URL must not exceed 500 characters")
-    private String cvUrl;
+    private List<CvItem> cvList;
 
     @Past(message = "Date of birth must be in the past")
     private LocalDate dob;

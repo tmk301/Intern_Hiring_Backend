@@ -1,0 +1,37 @@
+package com.internhiring.backend.entity;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "job_applications")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class JobApplication {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "job_id", nullable = false)
+    private Long jobId;
+
+    @Column(name = "applicant_id", nullable = false)
+    private Long applicantId;
+
+    @Column(name = "applied_cv_url", nullable = false)
+    private String appliedCvUrl;
+
+    @Column(name = "status", nullable = false)
+    private String status = "PENDING"; // Các trạng thái: PENDING, REVIEWED, ACCEPTED, REJECTED
+
+    @CreationTimestamp
+    @Column(name = "applied_at", nullable = false, updatable = false)
+    private LocalDateTime appliedAt;
+}

@@ -2,6 +2,7 @@ package com.internhiring.backend.service;
 
 import com.internhiring.backend.dto.AdminJobRequest;
 import com.internhiring.backend.dto.AdminJobResponse;
+import com.internhiring.backend.dto.JobResponse;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.User;
@@ -62,6 +63,11 @@ public class JobService {
         jobRepository.delete(job);
     }
 
+    public List<JobResponse> getAvailableJobs() {
+        List<Job> jobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus.APPROVED);
+        return jobs.stream().map(this::toPublicResponse).toList();
+    }
+
     private Job findJob(Long id) {
         return jobRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
@@ -101,6 +107,28 @@ public class JobService {
                 job.getDescription(),
                 job.getCreatedAt(),
                 job.getDeletedAt());
+    }
+
+    // Chỉ trả về những việc làm đã được duyệt và chưa bị xóa (user)
+    private JobResponse toPublicResponse(Job job) {
+        User recruiter = job.getRecruiter();
+        return new JobResponse(
+                job.getId(),
+                job.getTitle(),
+                job.getCompany(),
+                firstPresent(job.getEmployerName(), recruiter == null ? null : fullName(recruiter)),
+                firstPresent(job.getEmployerEmail(), recruiter == null ? null : recruiter.getEmail()),
+                job.getLocation(),
+                job.getType(),
+                job.getSalary(),
+                job.getDescription(),
+                job.getStatus(),
+                job.isHidden(),
+                recruiter == null ? null : recruiter.getId(),
+                job.getCreatedAt(),
+                job.getUpdatedAt(),
+                job.getDeletedAt()
+        );
     }
 
     private String fullName(User user) {

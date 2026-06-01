@@ -14,7 +14,7 @@ spring:
   jpa:
     hibernate:
       # WARNING: Use 'validate' or 'none' in production. Use Flyway/Liquibase for migrations.
-      ddl-auto: validate
+      ddl-auto: update
     show-sql: true
     properties:
       hibernate:

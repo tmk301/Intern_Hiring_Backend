@@ -21,4 +21,6 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     Optional<Job> findByIdAndRecruiterIdAndDeletedAtIsNull(Long id, Long recruiterId);
 
     List<Job> findByDeletedAtIsNullOrderByCreatedAtDesc();
+
+    List<Job> findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus status);
 }
