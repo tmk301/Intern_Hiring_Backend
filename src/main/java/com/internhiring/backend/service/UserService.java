@@ -4,7 +4,6 @@ import com.internhiring.backend.dto.UpdateUserRequest;
 import com.internhiring.backend.dto.UserResponse;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
-
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -54,8 +53,8 @@ public class UserService {
                 user.setGender(request.getGender());
             if (request.getDob() != null)
                 user.setDob(request.getDob());
-            if (request.getCvUrl() != null)
-                user.setCvUrl(request.getCvUrl());
+            if (request.getCvList() != null)
+                user.setCvList(request.getCvList());
             if (request.getThemeColor() != null)
                 user.setThemeColor(request.getThemeColor());
             return userRepository.save(user);
@@ -94,7 +93,7 @@ public class UserService {
                 user.getLastName(),
                 user.getPhoneNumber(),
                 user.getAvatarUrl(),
-                user.getCvUrl(),
+                user.getCvList(),
                 user.getGender(),
                 user.getDob(),
                 user.getThemeColor(),

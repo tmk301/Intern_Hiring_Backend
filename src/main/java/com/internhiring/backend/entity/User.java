@@ -21,6 +21,10 @@ import java.util.UUID;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.util.List;
+
 @Entity
 @Table(name = "users")
 @Data
@@ -59,8 +63,9 @@ public class User {
     @Column(name = "dob")
     private LocalDate dob;
 
-    @Column(name = "cv_url")
-    private String cvUrl;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cv_list")
+    private List<CvItem> cvList;
 
     @Column(name = "theme_color")
     private String themeColor;
