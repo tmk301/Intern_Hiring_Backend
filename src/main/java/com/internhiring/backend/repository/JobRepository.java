@@ -16,4 +16,7 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     List<Job> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(JobStatus status);
 
     Optional<Job> findByIdAndDeletedAtIsNull(Long id);
+
+    // Tìm các công việc do recruiter tạo và chưa bị xóa (deleted_at is null)
+    List<Job> findByRecruiterIdAndDeletedAtIsNull(Long recruiterId);
 }
