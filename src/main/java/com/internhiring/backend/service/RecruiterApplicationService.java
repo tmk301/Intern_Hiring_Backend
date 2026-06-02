@@ -131,15 +131,15 @@ public class RecruiterApplicationService {
         List<JobApplication> applications = applicationRepository.findByJobId(jobId);
 
         return applications.stream().map(app -> {
-            User applicant = userRepository.findById(app.getApplicantId()).orElse(null);
+            User applicant = app.getApplicant();
             String applicantName = (applicant != null) ? applicant.getFirstName() + " " + applicant.getLastName() : "Unknown";
             String applicantEmail = (applicant != null) ? applicant.getEmail() : "Unknown";
 
             return new CandidateApplicationResponse(
                     app.getId(),
-                    app.getJobId(),
+                    app.getJob().getId(),
                     jobTitle,
-                    app.getApplicantId(),
+                    app.getApplicant().getId(),
                     applicantName,
                     applicantEmail,
                     app.getAppliedCvUrl(),
@@ -154,7 +154,7 @@ public class RecruiterApplicationService {
         JobApplication application = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ ứng tuyển."));
 
-        if (!application.getJobId().equals(jobId)) {
+        if (!application.getJob().getId().equals(jobId)) {
             throw new RuntimeException("Hồ sơ không khớp với công việc này.");
         }
 

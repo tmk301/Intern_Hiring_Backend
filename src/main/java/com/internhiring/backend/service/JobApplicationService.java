@@ -9,6 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.internhiring.backend.entity.CvItem;
+import com.internhiring.backend.entity.Job;
+import com.internhiring.backend.repository.JobRepository;
+ 
 
 @Service
 @RequiredArgsConstructor
@@ -16,7 +19,8 @@ public class JobApplicationService {
 
     private final JobApplicationRepository applicationRepository;
     private final UserRepository userRepository;
-
+    private final JobRepository jobRepository;
+    
     @Transactional
     public void applyForJob(Long jobId, Long applicantId, ApplyJobRequest request) {
 
@@ -31,6 +35,9 @@ public class JobApplicationService {
             throw new RuntimeException("Hồ sơ của bạn chưa có CV nào.");
         }
 
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy công việc."));
+
         String verifiedCvUrl = user.getCvList().stream()
                 .filter(cv -> cv.getId().equals(request.getCvId()))
                 .map(CvItem::getUrl)
@@ -38,8 +45,8 @@ public class JobApplicationService {
                 .orElseThrow(() -> new RuntimeException("CV không hợp lệ hoặc bạn không có quyền truy cập CV này."));
 
         JobApplication application = new JobApplication();
-        application.setJobId(jobId);
-        application.setApplicantId(applicantId);
+        application.setJob(job);
+        application.setApplicant(user);
         application.setAppliedCvUrl(verifiedCvUrl);
         application.setStatus("PENDING");
 
