@@ -87,4 +87,7 @@ public class User {
 
     @Column(name = "deleted", nullable = false, columnDefinition = "boolean default false")
     private boolean deleted = false;
+
+    @Column(name = "is_trusted")
+    private boolean isTrusted = false;
 }

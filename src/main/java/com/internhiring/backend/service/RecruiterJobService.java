@@ -33,7 +33,12 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        job.setStatus(JobStatus.PENDING);
+
+        if (recruiter.isTrusted()) {
+            job.setStatus(JobStatus.APPROVED);
+        } else {
+            job.setStatus(JobStatus.PENDING);
+        }
         job.setHidden(false);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
