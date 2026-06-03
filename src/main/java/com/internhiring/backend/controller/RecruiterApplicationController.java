@@ -130,7 +130,6 @@ public class RecruiterApplicationController {
                 .orElseThrow(() -> new IllegalArgumentException("Authenticated user not found"));
     }
 
-
     // Duyet CV
     @GetMapping("/jobs/{jobId}/applications")
     @PreAuthorize("hasRole('RECRUITER')")

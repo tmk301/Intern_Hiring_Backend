@@ -20,7 +20,8 @@ public class JobApplicationService {
     private final JobApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final JobRepository jobRepository;
-    
+    private final NotificationService notificationService;
+
     @Transactional
     public void applyForJob(Long jobId, Long applicantId, ApplyJobRequest request) {
 
@@ -51,5 +52,19 @@ public class JobApplicationService {
         application.setStatus("PENDING");
 
         applicationRepository.save(application);
+
+        Long recruiterId = job.getRecruiter().getId();
+        if (recruiterId != null) {
+            User recruiter = userRepository.findById(recruiterId).orElse(null);
+            if (recruiter != null) {
+                notificationService.sendNotification(
+                    recruiter,
+                    application,
+                    "Có ứng viên mới!",
+                    "Ứng viên " + user.getFirstName() + " vừa nộp CV vào vị trí: " + job.getTitle(),
+                    "NEW_APPLICATION"
+                );
+            }
+        }
     }
 }
