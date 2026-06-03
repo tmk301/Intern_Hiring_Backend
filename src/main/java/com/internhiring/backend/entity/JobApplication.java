@@ -31,7 +31,7 @@ public class JobApplication {
     private String appliedCvUrl;
 
     @Column(name = "status", nullable = false)
-    private String status = "PENDING"; // Các trạng thái: PENDING, REVIEWED, ACCEPTED, REJECTED
+    private JobApplicationStatus status = JobApplicationStatus.PENDING;
 
     @CreationTimestamp
     @Column(name = "applied_at", nullable = false, updatable = false)

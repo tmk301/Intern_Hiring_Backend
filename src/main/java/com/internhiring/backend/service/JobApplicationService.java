@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.internhiring.backend.entity.CvItem;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.repository.JobRepository;
+import com.internhiring.backend.entity.JobApplicationStatus;
  
 
 @Service
@@ -49,7 +50,7 @@ public class JobApplicationService {
         application.setJob(job);
         application.setApplicant(user);
         application.setAppliedCvUrl(verifiedCvUrl);
-        application.setStatus("PENDING");
+        application.setStatus(JobApplicationStatus.PENDING);
 
         applicationRepository.save(application);
 
