@@ -4,7 +4,7 @@ import com.internhiring.backend.dto.ModeratorJobResponse;
 import com.internhiring.backend.entity.AuditAction;
 import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.service.AuditLogService;
-import com.internhiring.backend.service.JobModerationService;
+import com.internhiring.backend.service.ModerationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,7 +20,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ModeratorJobController {
 
-    private final JobModerationService jobModerationService;
+    private final ModerationService jobModerationService;
     private final AuditLogService auditLogService;
 
     @GetMapping("/pending")
