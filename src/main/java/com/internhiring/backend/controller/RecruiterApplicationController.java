@@ -29,6 +29,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.dto.UpdateApplicationStatusRequest;
+import org.springframework.web.bind.annotation.PatchMapping;
+
 import java.util.List;
 import java.util.Map;
 
@@ -124,5 +128,32 @@ public class RecruiterApplicationController {
     private User currentUser(AuthenticatedUser principal) {
         return userRepository.findById(principal.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Authenticated user not found"));
+    }
+
+    // Duyet CV
+    @GetMapping("/jobs/{jobId}/applications")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<List<CandidateApplicationResponse>> getJobApplications(
+            @PathVariable Long jobId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+
+        List<CandidateApplicationResponse> responses = applicationService.getApplicationsForJob(jobId, principal.getId());
+        return ResponseEntity.ok(responses);
+    }
+
+    @PatchMapping("/jobs/{jobId}/applications/{applicationId}/status")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<?> updateJobApplicationStatus(
+            @PathVariable Long jobId,
+            @PathVariable Long applicationId,
+            @Valid @RequestBody UpdateApplicationStatusRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+
+        try {
+            applicationService.updateApplicationStatus(jobId, applicationId, request.getStatus(), principal.getId());
+            return ResponseEntity.ok(Map.of("message", "Cập nhật trạng thái thành công"));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 }

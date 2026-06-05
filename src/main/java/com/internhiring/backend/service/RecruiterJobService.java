@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.regex.Pattern;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,10 +35,29 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        job.setStatus(JobStatus.PENDING);
+        String contentToCheck = job.getTitle() + " " + job.getDescription();
+
+       if (containsBlacklistedKeywords(contentToCheck)) {
+            job.setStatus(JobStatus.PENDING);
+        } else if (recruiter.isTrusted() == true && recruiter.isTrusted()) {
+            job.setStatus(JobStatus.APPROVED);
+        } else {
+            job.setStatus(JobStatus.PENDING);
+        }
+
         job.setHidden(false);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
+    }
+
+    //Xử lý blacklist từ khóa trong title, description
+    private static final Pattern BLACKLIST_PATTERN = Pattern.compile(
+        "(?i)(cá độ|đa cấp|cọc tiền|nạp tiền|tài xỉu|cờ bạc|lừa đảo|tín dụng đen)"
+    );
+
+    private boolean containsBlacklistedKeywords(String text) {
+        if (text == null || text.isBlank()) return false;
+        return BLACKLIST_PATTERN.matcher(text).find();
     }
 
     @Transactional

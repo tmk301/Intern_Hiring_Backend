@@ -1,4 +1,6 @@
 package com.internhiring.backend.dto;
+import com.internhiring.backend.entity.CvItem;
+import java.util.List;
 
 import com.internhiring.backend.entity.Gender;
 import com.internhiring.backend.entity.Role;
@@ -19,7 +21,7 @@ public class UserResponse {
     private String lastName;
     private String phoneNumber;
     private String avatarUrl;
-    private String cvUrl;
+    private List<CvItem> cvList;
     private Gender gender;
     private LocalDate dob;
     private String themeColor;

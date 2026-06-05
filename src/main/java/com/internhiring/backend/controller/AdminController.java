@@ -20,6 +20,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.internhiring.backend.dto.UserTrustedRequest;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -152,5 +154,21 @@ public class AdminController {
 
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    @PatchMapping("/users/{userId}/trusted")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> setUserTrusted(
+            @PathVariable Long userId,
+            @RequestBody UserTrustedRequest request) {
+        try {
+            userService.setUserTrusted(userId, request.isTrusted());
+            return ResponseEntity.ok(Map.of(
+                "message", "Cập nhật quyền đối tác uy tín thành công!", 
+                "isTrusted", request.isTrusted()
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 }

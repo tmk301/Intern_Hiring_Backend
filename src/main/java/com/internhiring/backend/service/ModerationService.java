@@ -9,17 +9,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.internhiring.backend.repository.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class JobModerationService {
+public class ModerationService {
 
     private static final JobStatus STATUS_PENDING_REVIEW = JobStatus.PENDING;
 
     private final JobRepository jobRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public List<ModeratorJobResponse> getPendingJobs() {
@@ -50,6 +52,21 @@ public class JobModerationService {
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
+
+        Long recruiterId = savedJob.getRecruiter().getId();
+        
+        long approvedCount = jobRepository.countByRecruiterIdAndStatus(recruiterId, JobStatus.APPROVED);
+        
+        //Có thể tùy chỉnh.
+        if (approvedCount >= 5) {
+            userRepository.findById(recruiterId).ifPresent(recruiter -> {
+                if (recruiter.isTrusted() == false) {
+                    recruiter.setTrusted(true);
+                    userRepository.save(recruiter);
+                }
+            });
+        }
+
         return ModeratorJobResponse.from(savedJob);
     }
 
