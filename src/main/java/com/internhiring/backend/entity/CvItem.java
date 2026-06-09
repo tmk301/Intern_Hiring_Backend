@@ -12,4 +12,5 @@ public class CvItem {
     private String name;
     private String url;
     private Long uploadedAt;
+    private Boolean isDefault;
 }
