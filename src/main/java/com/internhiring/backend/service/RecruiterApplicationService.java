@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.internhiring.backend.repository.JobApplicationRepository;
+import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobApplication;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
 import com.internhiring.backend.entity.JobApplicationStatus;
@@ -132,23 +133,32 @@ public class RecruiterApplicationService {
 
         List<JobApplication> applications = applicationRepository.findByJobId(jobId);
 
-        return applications.stream().map(app -> {
-            User applicant = app.getApplicant();
-            String applicantName = (applicant != null) ? applicant.getFirstName() + " " + applicant.getLastName() : "Unknown";
-            String applicantEmail = (applicant != null) ? applicant.getEmail() : "Unknown";
+        return applications.stream()
+                .map(this::toCandidateApplicationResponse)
+                .collect(Collectors.toList());
+    }
 
-            return new CandidateApplicationResponse(
-                    app.getId(),
-                    app.getJob().getId(),
-                    jobTitle,
-                    app.getApplicant().getId(),
-                    applicantName,
-                    applicantEmail,
-                    app.getAppliedCvUrl(),
-                    app.getStatus().name(),
-                    app.getAppliedAt()
-            );
-        }).collect(Collectors.toList());
+    private CandidateApplicationResponse toCandidateApplicationResponse(JobApplication app) {
+        User applicant = app.getApplicant();
+        String applicantName = applicant != null ? applicant.getFirstName() + " " + applicant.getLastName() : "Unknown";
+        String applicantEmail = applicant != null ? applicant.getEmail() : "Unknown";
+        Job job = app.getJob();
+
+        return new CandidateApplicationResponse(
+                app.getId(),
+                job.getId(),
+                job.getTitle(),
+                job.getCompany(),
+                job.getLocation(),
+                job.getSalary(),
+                job.getType(),
+                applicant == null ? null : applicant.getId(),
+                applicantName,
+                applicantEmail,
+                app.getAppliedCvUrl(),
+                app.getStatus().name(),
+                app.getAppliedAt()
+        );
     }
 
     @Transactional

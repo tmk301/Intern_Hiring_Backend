@@ -11,6 +11,10 @@ public class CandidateApplicationResponse {
     private Long id;
     private Long jobId;
     private String jobTitle;
+    private String company;
+    private String location;
+    private String salary;
+    private String jobType;
     private Long applicantId;
     private String applicantName;
     private String applicantEmail;

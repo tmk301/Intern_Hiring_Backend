@@ -12,6 +12,9 @@ import com.internhiring.backend.entity.CvItem;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.entity.JobApplicationStatus;
+import com.internhiring.backend.dto.CandidateApplicationResponse;
+import java.util.List;
+import java.util.stream.Collectors;
  
 
 @Service
@@ -67,5 +70,47 @@ public class JobApplicationService {
                 );
             }
         }
+    }
+
+    public List<CandidateApplicationResponse> getMyApplications(Long applicantId, String status) {
+        List<JobApplication> applications;
+
+        if (status == null || status.isBlank()) {
+            applications = applicationRepository.findByApplicantIdOrderByAppliedAtDesc(applicantId);
+        } else {
+            JobApplicationStatus enumStatus;
+            try {
+                enumStatus = JobApplicationStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new RuntimeException("Trạng thái không hợp lệ: " + status);
+            }
+            applications = applicationRepository.findByApplicantIdAndStatusOrderByAppliedAtDesc(applicantId, enumStatus);
+        }
+
+        return applications.stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    private CandidateApplicationResponse toResponse(JobApplication application) {
+        User applicant = application.getApplicant();
+        Job job = application.getJob();
+        String applicantName = applicant.getFirstName() + " " + applicant.getLastName();
+
+        return new CandidateApplicationResponse(
+                application.getId(),
+                job.getId(),
+                job.getTitle(),
+                job.getCompany(),
+                job.getLocation(),
+                job.getSalary(),
+                job.getType(),
+                applicant.getId(),
+                applicantName,
+                applicant.getEmail(),
+                application.getAppliedCvUrl(),
+                application.getStatus().name(),
+                application.getAppliedAt()
+        );
     }
 }
