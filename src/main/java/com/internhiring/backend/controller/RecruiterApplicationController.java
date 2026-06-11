@@ -5,6 +5,7 @@ import com.internhiring.backend.dto.RecruiterApplicationResponse;
 import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldResponse;
+import com.internhiring.backend.dto.CompanyResponse;
 import com.internhiring.backend.entity.AuditAction;
 import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
@@ -94,11 +95,18 @@ public class RecruiterApplicationController {
     }
 
     @PostMapping("/applications")
-    @PreAuthorize("hasAnyRole('CANDIDATE','RECRUITER','ADMIN')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<RecruiterApplicationResponse> submit(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody RecruiterApplicationRequest request) {
         return ResponseEntity.ok(applicationService.submit(currentUser(principal), request));
+    }
+
+    @GetMapping("/company")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<CompanyResponse> getCompanyProfile(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(applicationService.getCompanyProfile(currentUser(principal)));
     }
 
     @GetMapping("/applications")
@@ -106,6 +114,12 @@ public class RecruiterApplicationController {
     public ResponseEntity<List<RecruiterApplicationResponse>> list(
             @RequestParam(required = false) RecruiterApplicationStatus status) {
         return ResponseEntity.ok(applicationService.getApplications(status));
+    }
+
+    @GetMapping("/applications/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<RecruiterApplicationResponse> getApplication(@PathVariable Long id) {
+        return ResponseEntity.ok(applicationService.getApplication(id));
     }
 
     @PostMapping("/applications/{id}/review")

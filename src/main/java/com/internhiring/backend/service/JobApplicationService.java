@@ -12,7 +12,9 @@ import com.internhiring.backend.entity.CvItem;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.entity.JobApplicationStatus;
+import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
  
@@ -42,6 +44,16 @@ public class JobApplicationService {
 
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy công việc."));
+
+        if (job.getDeletedAt() != null || job.isHidden() || job.getStatus() != JobStatus.APPROVED) {
+            throw new RuntimeException("Tin tuyển dụng không còn nhận hồ sơ.");
+        }
+
+        if (job.getApplicationDeadline() != null && job.getApplicationDeadline().isBefore(LocalDate.now())) {
+            job.setHidden(true);
+            jobRepository.save(job);
+            throw new RuntimeException("Tin tuyển dụng đã hết hạn nộp hồ sơ.");
+        }
 
         String verifiedCvUrl = user.getCvList().stream()
                 .filter(cv -> cv.getId().equals(request.getCvId()))

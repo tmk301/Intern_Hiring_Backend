@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -55,8 +56,14 @@ public class Job {
     @Column(name = "salary")
     private String salary;
 
+    @Column(name = "experience")
+    private String experience;
+
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "application_deadline")
+    private LocalDate applicationDeadline;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)

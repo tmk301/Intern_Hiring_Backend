@@ -3,6 +3,7 @@ package com.internhiring.backend.controller;
 import com.internhiring.backend.dto.AdminJobRequest;
 import com.internhiring.backend.dto.AdminJobResponse;
 import com.internhiring.backend.dto.AuditLogResponse;
+import com.internhiring.backend.dto.CompanyResponse;
 import com.internhiring.backend.dto.UpdateRestrictionRequest;
 import com.internhiring.backend.dto.UpdateUserRoleRequest;
 import com.internhiring.backend.dto.UserResponse;
@@ -10,8 +11,10 @@ import com.internhiring.backend.entity.AuditAction;
 import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
+import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.service.AuditLogService;
 import com.internhiring.backend.service.JobService;
+import com.internhiring.backend.service.RecruiterApplicationService;
 import com.internhiring.backend.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,10 +51,23 @@ public class AdminController {
     private final UserService userService;
     private final JobService jobService;
     private final AuditLogService auditLogService;
+    private final RecruiterApplicationService recruiterApplicationService;
 
     @GetMapping("/users")
     public List<UserResponse> getUsers() {
         return userService.getAllUsers();
+    }
+
+    @GetMapping("/users/{id}")
+    public UserResponse getUser(@PathVariable Long id) {
+        User user = userService.getUserById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        return userService.mapToUserResponse(user);
+    }
+
+    @GetMapping("/users/{id}/company")
+    public CompanyResponse getUserCompany(@PathVariable Long id) {
+        return recruiterApplicationService.getCompanyProfileByRecruiterId(id);
     }
 
     @PatchMapping("/users/{id}/role")

@@ -1,6 +1,7 @@
 package com.internhiring.backend.dto;
 
 import com.internhiring.backend.entity.JobStatus;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record JobResponse(
@@ -12,7 +13,9 @@ public record JobResponse(
         String location,
         String type,
         String salary,
+        String experience,
         String description,
+        LocalDate applicationDeadline,
         JobStatus status,
         boolean hidden,
         Long recruiterId,
