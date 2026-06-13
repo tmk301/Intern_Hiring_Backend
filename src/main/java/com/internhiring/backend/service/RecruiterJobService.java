@@ -59,7 +59,16 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        job.setStatus(JobStatus.PENDING);
+
+        boolean hasBlacklistedKeywords = containsBlacklistedKeywords(job.getTitle())
+                || containsBlacklistedKeywords(job.getDescription());
+
+        if (recruiter.isTrusted() == true && !hasBlacklistedKeywords) {
+            job.setStatus(JobStatus.APPROVED);
+        } else {
+            job.setStatus(JobStatus.PENDING);
+        }
+
         job.setHidden(false);
         job.setDeletedAt(null);
 
