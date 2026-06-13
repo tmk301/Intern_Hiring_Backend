@@ -4,13 +4,16 @@ import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
+import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.ResourceNotFoundException;
 import com.internhiring.backend.repository.JobRepository;
+import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 import java.time.LocalDateTime;
@@ -21,6 +24,8 @@ import java.util.List;
 public class RecruiterJobService {
 
     private final JobRepository jobRepository;
+    private final NotificationService notificationService;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public List<RecruiterJobResponse> listJobs(User recruiter) {
@@ -47,7 +52,41 @@ public class RecruiterJobService {
 
         job.setHidden(false);
         job.setDeletedAt(null);
-        return RecruiterJobResponse.from(jobRepository.save(job));
+
+        Job savedJob = jobRepository.save(job);
+        notifyJobCreated(recruiter, savedJob);
+        return RecruiterJobResponse.from(savedJob);
+    }
+
+    private void notifyJobCreated(User recruiter, Job job) {
+        if (JobStatus.APPROVED.equals(job.getStatus())) {
+            notificationService.sendJobNotification(
+                    recruiter,
+                    job,
+                    "JD đã được đăng",
+                    "Tin tuyển dụng \"" + job.getTitle() + "\" đã được duyệt tự động và hiển thị với ứng viên.",
+                    "JOB_APPROVED"
+            );
+            return;
+        }
+
+        notificationService.sendJobNotification(
+                recruiter,
+                job,
+                "JD đang chờ duyệt",
+                "Tin tuyển dụng \"" + job.getTitle() + "\" đã được gửi và đang chờ Admin/Moderator duyệt.",
+                "JOB_PENDING_REVIEW"
+        );
+
+        userRepository.findByRoleIn(List.of(Role.ADMIN, Role.MODERATOR)).forEach(reviewer ->
+                notificationService.sendJobNotification(
+                        reviewer,
+                        job,
+                        "Có JD mới chờ duyệt",
+                        recruiter.getEmail() + " vừa đăng JD \"" + job.getTitle() + "\".",
+                        "JOB_REVIEW_REQUEST"
+                )
+        );
     }
 
     //Xử lý blacklist từ khóa trong title, description

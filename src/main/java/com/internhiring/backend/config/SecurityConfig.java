@@ -33,6 +33,9 @@ public class SecurityConfig {
     @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
     private List<String> allowedOrigins;
 
+    @Value("${cors.allowed-origin-patterns:https://*.onrender.com,https://*.vercel.app,https://*.netlify.app}")
+    private List<String> allowedOriginPatterns;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
@@ -41,9 +44,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth ->
                 auth.requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/health").permitAll()
-                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/categories/**").permitAll()
-                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/jobs").permitAll()
-                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
+                    .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/site-config").permitAll()
+                    .requestMatchers(HttpMethod.PUT, "/api/admin/site-config").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/jobs").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
                     .requestMatchers("/api/moderator/**").hasAnyRole("MODERATOR", "ADMIN")
                     .anyRequest().authenticated()
             );
@@ -62,6 +68,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedOriginPatterns(allowedOriginPatterns);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept"));
         configuration.setAllowCredentials(true);

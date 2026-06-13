@@ -36,4 +36,6 @@ public class UpdateUserRequest {
     private Gender gender;
 
     private String themeColor;
+
+    private Boolean emailNotificationsEnabled;
 }
