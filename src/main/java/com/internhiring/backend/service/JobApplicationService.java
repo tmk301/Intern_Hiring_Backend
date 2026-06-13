@@ -27,6 +27,7 @@ public class JobApplicationService {
     private final UserRepository userRepository;
     private final JobRepository jobRepository;
     private final NotificationService notificationService;
+    private final EmailService emailService;
 
     @Transactional
     public void applyForJob(Long jobId, Long applicantId, ApplyJobRequest request) {
@@ -69,6 +70,17 @@ public class JobApplicationService {
 
         applicationRepository.save(application);
 
+        // Send confirmation email to candidate
+        if (user.getEmail() != null) {
+            String candidateSubject = "[InternHiring] Xác nhận nộp hồ sơ thành công";
+            String candidateBody = buildSubmissionConfirmationEmail(
+                    user.getFirstName() + " " + user.getLastName(),
+                    job.getTitle(),
+                    job.getCompany()
+            );
+            emailService.sendEmail(user.getEmail(), candidateSubject, candidateBody);
+        }
+
         Long recruiterId = job.getRecruiter().getId();
         if (recruiterId != null) {
             User recruiter = userRepository.findById(recruiterId).orElse(null);
@@ -80,8 +92,47 @@ public class JobApplicationService {
                     "Ứng viên " + user.getFirstName() + " vừa nộp CV vào vị trí: " + job.getTitle(),
                     "NEW_APPLICATION"
                 );
+
+                // Send email to recruiter
+                if (recruiter.getEmail() != null) {
+                    String recruiterSubject = "[InternHiring] Ứng viên mới cho vị trí " + job.getTitle();
+                    String recruiterBody = buildNewApplicationEmail(
+                            recruiter.getFirstName() + " " + recruiter.getLastName(),
+                            user.getFirstName() + " " + user.getLastName(),
+                            job.getTitle()
+                    );
+                    emailService.sendEmail(recruiter.getEmail(), recruiterSubject, recruiterBody);
+                }
             }
         }
+    }
+
+    private String buildSubmissionConfirmationEmail(String name, String jobTitle, String company) {
+        return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
+                "  <h2 style='color: #0f172a;'>Xin chào " + name + ",</h2>" +
+                "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
+                "    Bạn đã nộp hồ sơ thành công cho vị trí <strong style='color: #0284c7;'>" + jobTitle + "</strong> tại <strong>" + company + "</strong>." +
+                "  </p>" +
+                "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
+                "    Nhà tuyển dụng sẽ xem xét hồ sơ của bạn và phản hồi trong thời gian sớm nhất. Bạn có thể theo dõi trạng thái ứng tuyển của mình trên hệ thống." +
+                "  </p>" +
+                "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
+                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>Đây là email tự động từ hệ thống hỗ trợ tuyển dụng thực tập InternHiring.</p>" +
+                "</div>";
+    }
+
+    private String buildNewApplicationEmail(String recruiterName, String candidateName, String jobTitle) {
+        return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
+                "  <h2 style='color: #0f172a;'>Xin chào " + recruiterName + ",</h2>" +
+                "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
+                "    Bạn vừa nhận được hồ sơ ứng tuyển mới từ <strong>" + candidateName + "</strong> cho vị trí <strong style='color: #0284c7;'>" + jobTitle + "</strong>." +
+                "  </p>" +
+                "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
+                "    Vui lòng đăng nhập vào hệ thống để xem chi tiết CV và tiến hành duyệt hồ sơ." +
+                "  </p>" +
+                "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
+                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>Đây là email tự động từ hệ thống hỗ trợ tuyển dụng thực tập InternHiring.</p>" +
+                "</div>";
     }
 
     public List<CandidateApplicationResponse> getMyApplications(Long applicantId, String status) {

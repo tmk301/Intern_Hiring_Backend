@@ -53,6 +53,11 @@ public class EmailService {
 
     @Async
     public void sendEmail(String to, String subject, String htmlContent) {
+        if (!emailNotificationsEnabled || !StringUtils.hasText(smtpHost)) {
+            log.debug("Email notifications are disabled or SMTP is not configured");
+            return;
+        }
+
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -60,6 +65,7 @@ public class EmailService {
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
+            helper.setFrom(fromAddress);
 
             mailSender.send(message);
         } catch (Exception e) {
