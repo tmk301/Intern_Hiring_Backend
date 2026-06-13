@@ -5,12 +5,12 @@ import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.JobRepository;
+import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import com.internhiring.backend.repository.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,14 +30,14 @@ public class ModerationService {
         return jobRepository
                 .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW)
                 .stream()
-                .map(ModeratorJobResponse::from)
+                .map(this::toModeratorJobResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public ModeratorJobResponse getJobDetail(Long jobId) {
         Job job = findActiveJob(jobId);
-        return ModeratorJobResponse.from(job);
+        return toModeratorJobResponse(job);
     }
 
     @Transactional
@@ -47,32 +47,30 @@ public class ModerationService {
         if (!STATUS_PENDING_REVIEW.equals(job.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Chỉ có thể duyệt JD đang chờ duyệt");
+                    "Chi co the duyet JD dang cho duyet");
         }
 
         job.setStatus(JobStatus.APPROVED);
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
-        notifyRecruiter(savedJob, "JD đã được duyệt",
-                "Tin tuyển dụng \"" + savedJob.getTitle() + "\" đã được duyệt và hiển thị với ứng viên.",
+        notifyRecruiter(savedJob, "JD da duoc duyet",
+                "Tin tuyen dung \"" + savedJob.getTitle() + "\" da duoc duyet va hien thi voi ung vien.",
                 "JOB_APPROVED");
 
         Long recruiterId = savedJob.getRecruiter().getId();
-        
         long approvedCount = jobRepository.countByRecruiterIdAndStatus(recruiterId, JobStatus.APPROVED);
-        
-        //Có thể tùy chỉnh.
+
         if (approvedCount >= 5) {
             userRepository.findById(recruiterId).ifPresent(recruiter -> {
-                if (recruiter.isTrusted() == false) {
+                if (!recruiter.isTrusted()) {
                     recruiter.setTrusted(true);
                     userRepository.save(recruiter);
                 }
             });
         }
 
-        return ModeratorJobResponse.from(savedJob);
+        return toModeratorJobResponse(savedJob);
     }
 
     @Transactional
@@ -82,17 +80,17 @@ public class ModerationService {
         if (!STATUS_PENDING_REVIEW.equals(job.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Chỉ có thể từ chối JD đang chờ duyệt");
+                    "Chi co the tu choi JD dang cho duyet");
         }
 
         job.setStatus(JobStatus.REJECTED);
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
-        notifyRecruiter(savedJob, "JD đã bị từ chối",
-                "Tin tuyển dụng \"" + savedJob.getTitle() + "\" chưa được duyệt. Vui lòng kiểm tra và chỉnh sửa nội dung.",
+        notifyRecruiter(savedJob, "JD da bi tu choi",
+                "Tin tuyen dung \"" + savedJob.getTitle() + "\" chua duoc duyet. Vui long kiem tra va chinh sua noi dung.",
                 "JOB_REJECTED");
-        return ModeratorJobResponse.from(savedJob);
+        return toModeratorJobResponse(savedJob);
     }
 
     private void notifyRecruiter(Job job, String title, String message, String type) {
@@ -106,6 +104,37 @@ public class ModerationService {
         return jobRepository.findByIdAndDeletedAtIsNull(jobId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "Không tìm thấy JD"));
+                        "Khong tim thay JD"));
+    }
+
+    private ModeratorJobResponse toModeratorJobResponse(Job job) {
+        User recruiter = job.getRecruiter();
+
+        return new ModeratorJobResponse(
+                job.getId(),
+                job.getTitle(),
+                job.getDescription(),
+                job.getCompany(),
+                job.getLocation(),
+                job.getSalary(),
+                job.getType(),
+                job.getExperience(),
+                job.getStatus() != null ? job.getStatus().name() : null,
+                job.isHidden(),
+                recruiter != null ? recruiter.getId() : null,
+                recruiter != null ? fullName(recruiter) : null,
+                job.getEmployerName(),
+                job.getEmployerEmail(),
+                job.getCreatedAt(),
+                job.getUpdatedAt()
+        );
+    }
+
+    private static String fullName(User user) {
+        String firstName = user.getFirstName() != null ? user.getFirstName() : "";
+        String lastName = user.getLastName() != null ? user.getLastName() : "";
+        String fullName = (firstName + " " + lastName).trim();
+
+        return fullName.isBlank() ? user.getEmail() : fullName;
     }
 }

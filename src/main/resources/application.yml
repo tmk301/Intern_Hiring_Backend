@@ -4,10 +4,10 @@ spring:
   application:
     name: Intern_Hiring_Backend
   mail:
-    host: ${SMTP_HOST:}
-    port: ${SMTP_PORT:587}
-    username: ${SMTP_USERNAME:}
-    password: ${SMTP_PASSWORD:}
+    host: ${SMTP_HOST:${EMAIL_HOST:}}
+    port: ${SMTP_PORT:${EMAIL_PORT:587}}
+    username: ${SMTP_USERNAME:${EMAIL_USERNAME:}}
+    password: ${SMTP_PASSWORD:${EMAIL_PASSWORD:}}
     properties:
       mail:
         smtp:
