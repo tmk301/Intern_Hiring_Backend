@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -63,9 +64,19 @@ public class JobService {
         jobRepository.delete(job);
     }
 
+    @Transactional
     public List<JobResponse> getAvailableJobs() {
+        hideExpiredJobs();
         List<Job> jobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus.APPROVED);
         return jobs.stream().map(this::toPublicResponse).toList();
+    }
+
+    private void hideExpiredJobs() {
+        List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());
+        if (expiredJobs.isEmpty()) return;
+
+        expiredJobs.forEach((job) -> job.setHidden(true));
+        jobRepository.saveAll(expiredJobs);
     }
 
     private Job findJob(Long id) {
@@ -87,6 +98,8 @@ public class JobService {
         job.setLocation(trimToNull(request.location()));
         job.setType(trimToNull(request.type()));
         job.setSalary(trimToNull(request.salary()));
+        job.setExperience(trimToNull(request.experience()));
+        job.setApplicationDeadline(request.applicationDeadline());
         job.setDescription(trimToNull(request.description()));
     }
 
@@ -102,6 +115,8 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getExperience(),
+                job.getApplicationDeadline(),
                 job.getStatus(),
                 job.isHidden(),
                 job.getDescription(),
@@ -121,7 +136,9 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getExperience(),
                 job.getDescription(),
+                job.getApplicationDeadline(),
                 job.getStatus(),
                 job.isHidden(),
                 recruiter == null ? null : recruiter.getId(),

@@ -11,6 +11,7 @@ public record ModeratorJobResponse(
         String location,
         String salary,
         String type,
+        String experience,
         String status,
         boolean hidden,
         Long recruiterId,

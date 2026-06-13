@@ -27,7 +27,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/recruiter/jobs")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('RECRUITER','ADMIN')")
+@PreAuthorize("hasRole('RECRUITER')")
 public class RecruiterJobController {
 
     private final RecruiterJobService recruiterJobService;

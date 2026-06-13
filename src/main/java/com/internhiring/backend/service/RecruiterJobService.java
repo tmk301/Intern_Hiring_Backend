@@ -1,11 +1,15 @@
 package com.internhiring.backend.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
+import com.internhiring.backend.entity.Company;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.ResourceNotFoundException;
+import com.internhiring.backend.repository.CompanyRepository;
 import com.internhiring.backend.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,21 +17,37 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.regex.Pattern;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class RecruiterJobService {
 
     private final JobRepository jobRepository;
+    private final CompanyRepository companyRepository;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<RecruiterJobResponse> listJobs(User recruiter) {
+        hideExpiredJobs();
         return jobRepository.findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(recruiter.getId())
                 .stream()
                 .map(RecruiterJobResponse::from)
                 .toList();
+    }
+
+    private void hideExpiredJobs() {
+        List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());
+        if (expiredJobs.isEmpty()) return;
+
+        expiredJobs.forEach((job) -> job.setHidden(true));
+        jobRepository.saveAll(expiredJobs);
     }
 
     @Transactional
@@ -35,16 +55,7 @@ public class RecruiterJobService {
         Job job = new Job();
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
-        String contentToCheck = job.getTitle() + " " + job.getDescription();
-
-       if (containsBlacklistedKeywords(contentToCheck)) {
-            job.setStatus(JobStatus.PENDING);
-        } else if (recruiter.isTrusted() == true && recruiter.isTrusted()) {
-            job.setStatus(JobStatus.APPROVED);
-        } else {
-            job.setStatus(JobStatus.PENDING);
-        }
-
+        job.setStatus(JobStatus.PENDING);
         job.setHidden(false);
         job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
@@ -81,14 +92,74 @@ public class RecruiterJobService {
     }
 
     private void applyRequest(Job job, User recruiter, RecruiterJobRequest request) {
+        Company company = companyRepository.findByRecruiterId(recruiter.getId())
+                .orElseThrow(() -> new IllegalStateException("Company profile must be approved before posting jobs"));
+
         job.setTitle(request.title().trim());
-        job.setCompany(trimToNull(request.company()));
-        job.setEmployerName(firstPresent(trimToNull(request.employerName()), fullName(recruiter)));
+        job.setCompany(firstPresent(company.getCompanyDisplayName(), company.getCompanyFullName()));
+        job.setEmployerName(firstPresent(fullName(recruiter), recruiter.getEmail()));
         job.setEmployerEmail(recruiter.getEmail());
-        job.setLocation(trimToNull(request.location()));
+        job.setLocation(resolveRegisteredLocation(company, request.location()));
         job.setType(trimToNull(request.type()));
         job.setSalary(trimToNull(request.salary()));
+        job.setExperience(trimToNull(request.experience()));
+        job.setApplicationDeadline(request.applicationDeadline());
         job.setDescription(trimToNull(request.description()));
+    }
+
+    private String resolveRegisteredLocation(Company company, String requestedLocation) {
+        List<String> registeredLocations = getRegisteredLocations(company);
+
+        if (registeredLocations.isEmpty()) {
+            String billingAddress = trimToNull(company.getBillingAddress());
+            if (billingAddress != null) return billingAddress;
+            throw new IllegalStateException("Company profile has no registered work address");
+        }
+
+        String normalizedRequestedLocation = trimToNull(requestedLocation);
+        if (normalizedRequestedLocation == null) {
+            return registeredLocations.get(0);
+        }
+
+        return registeredLocations.stream()
+                .filter(location -> location.equalsIgnoreCase(normalizedRequestedLocation))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Work address must be one of the registered company branches"));
+    }
+
+    private List<String> getRegisteredLocations(Company company) {
+        String addresses = trimToNull(company.getAddresses());
+        if (addresses == null) return List.of();
+
+        try {
+            List<Map<String, Object>> parsedAddresses = OBJECT_MAPPER.readValue(addresses, new TypeReference<>() {});
+            return parsedAddresses.stream()
+                    .map(this::formatCompanyAddress)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    private String formatCompanyAddress(Map<String, Object> address) {
+        String headOffice = asString(address.get("headOffice"));
+        String detail = asString(address.get("detail"));
+        String district = asString(address.get("district"));
+        String province = asString(address.get("province"));
+
+        String location = Stream.of(headOffice, detail, district, province)
+                .filter(value -> value != null && !value.isBlank())
+                .collect(Collectors.joining(", "));
+
+        return location.isBlank() ? null : location;
+    }
+
+    private String asString(Object value) {
+        if (value == null) return null;
+        String text = String.valueOf(value).trim();
+        return text.isBlank() ? null : text;
     }
 
     private String fullName(User user) {
