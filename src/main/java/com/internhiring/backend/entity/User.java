@@ -70,6 +70,9 @@ public class User {
     @Column(name = "theme_color")
     private String themeColor;
 
+    @Column(name = "email_notifications_enabled", nullable = false, columnDefinition = "boolean default false")
+    private boolean emailNotificationsEnabled = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;

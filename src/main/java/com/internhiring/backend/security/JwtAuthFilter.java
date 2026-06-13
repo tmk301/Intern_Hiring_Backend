@@ -30,6 +30,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
+        if (isPublicRequest(request)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         try {
             String jwt = parseJwt(request);
             if (jwt != null) {
@@ -73,6 +78,28 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isPublicRequest(HttpServletRequest request) {
+        String method = request.getMethod();
+        String path = request.getServletPath();
+
+        if ("OPTIONS".equalsIgnoreCase(method)) {
+            return true;
+        }
+
+        if (path.startsWith("/api/auth/") || "/api/health".equals(path)) {
+            return true;
+        }
+
+        if (!"GET".equalsIgnoreCase(method)) {
+            return false;
+        }
+
+        return "/api/site-config".equals(path)
+                || "/api/jobs".equals(path)
+                || "/api/recruiter/form-fields".equals(path)
+                || path.startsWith("/api/categories/");
     }
 
     private String parseJwt(HttpServletRequest request) {

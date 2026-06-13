@@ -26,6 +26,10 @@ public class Notification {
     @JoinColumn(name = "job_application_id")
     private JobApplication jobApplication;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "job_id")
+    private Job job;
+
     @Column(nullable = false)
     private String title;
 

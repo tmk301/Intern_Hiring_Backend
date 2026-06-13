@@ -3,6 +3,7 @@ package com.internhiring.backend.service;
 import com.internhiring.backend.dto.ModeratorJobResponse;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
+import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ public class ModerationService {
 
     private final JobRepository jobRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<ModeratorJobResponse> getPendingJobs() {
@@ -52,6 +54,9 @@ public class ModerationService {
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
+        notifyRecruiter(savedJob, "JD đã được duyệt",
+                "Tin tuyển dụng \"" + savedJob.getTitle() + "\" đã được duyệt và hiển thị với ứng viên.",
+                "JOB_APPROVED");
 
         Long recruiterId = savedJob.getRecruiter().getId();
         
@@ -84,7 +89,17 @@ public class ModerationService {
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
+        notifyRecruiter(savedJob, "JD đã bị từ chối",
+                "Tin tuyển dụng \"" + savedJob.getTitle() + "\" chưa được duyệt. Vui lòng kiểm tra và chỉnh sửa nội dung.",
+                "JOB_REJECTED");
         return ModeratorJobResponse.from(savedJob);
+    }
+
+    private void notifyRecruiter(Job job, String title, String message, String type) {
+        User recruiter = job.getRecruiter();
+        if (recruiter != null) {
+            notificationService.sendJobNotification(recruiter, job, title, message, type);
+        }
     }
 
     private Job findActiveJob(Long jobId) {

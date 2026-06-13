@@ -57,6 +57,8 @@ public class UserService {
                 user.setCvList(request.getCvList());
             if (request.getThemeColor() != null)
                 user.setThemeColor(request.getThemeColor());
+            if (request.getEmailNotificationsEnabled() != null)
+                user.setEmailNotificationsEnabled(request.getEmailNotificationsEnabled());
             return userRepository.save(user);
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
@@ -97,6 +99,7 @@ public class UserService {
                 user.getGender(),
                 user.getDob(),
                 user.getThemeColor(),
+                user.isEmailNotificationsEnabled(),
                 user.getRole(),
                 user.isRestricted(),
                 user.getCreatedAt(),

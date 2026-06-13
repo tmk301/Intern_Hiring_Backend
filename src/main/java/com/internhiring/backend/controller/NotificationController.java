@@ -30,8 +30,8 @@ public class NotificationController {
     }
 
     @PostMapping("/{id}/read")
-    public ResponseEntity<?> markAsRead(@PathVariable Long id) {
-        notificationService.markAsRead(id);
+    public ResponseEntity<?> markAsRead(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser principal) {
+        notificationService.markAsRead(principal.getId(), id);
         return ResponseEntity.ok(Map.of("message", "Đã đọc"));
     }
     

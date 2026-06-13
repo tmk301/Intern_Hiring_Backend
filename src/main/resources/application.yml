@@ -3,6 +3,17 @@ spring:
     import: optional:file:.env[.properties]
   application:
     name: Intern_Hiring_Backend
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:true}
+          starttls:
+            enable: ${SMTP_STARTTLS_ENABLE:true}
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -30,6 +41,7 @@ logging:
 
 cors:
   allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+  allowed-origin-patterns: ${CORS_ORIGIN_PATTERNS:https://*.onrender.com,https://*.vercel.app,https://*.netlify.app}
 
 # Admin seed account
 admin:
@@ -42,6 +54,11 @@ supabase:
   anon-key: ${SUPABASE_ANON}
   service-role-key: ${SUPABASE_SERVICE_ROLE}
   jwks-uri: https://${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}.supabase.co/auth/v1/jwt/jwks
+
+email:
+  notifications:
+    enabled: ${EMAIL_NOTIFICATIONS_ENABLED:false}
+    from: ${EMAIL_FROM:no-reply@intern-hiring.local}
 
 ---
 spring:

@@ -25,6 +25,7 @@ public class UserResponse {
     private Gender gender;
     private LocalDate dob;
     private String themeColor;
+    private boolean emailNotificationsEnabled;
     private Role role;
     private boolean restricted;
     private LocalDateTime createdAt;
