@@ -35,6 +35,7 @@ public class RecruiterApplicationService {
     private final UserRepository userRepository;
     private final JobApplicationRepository applicationRepository;
     private final NotificationService notificationService;
+    private final EmailService emailService;
 
     public List<RecruiterApplicationResponse> getApplications(RecruiterApplicationStatus status) {
         List<RecruiterApplication> applications = status == null
@@ -182,5 +183,46 @@ public class RecruiterApplicationService {
             message, 
             "APPLICATION_" + enumStatus.name()
         );
+
+        User applicant = application.getApplicant();
+        if (applicant != null && applicant.getEmail() != null) {
+            String emailSubject = "[InternHiring] " + title;
+            String emailBody = buildApplicationResultEmail(
+                    applicant.getFirstName() + " " + applicant.getLastName(),
+                    application.getJob().getTitle(),
+                    enumStatus
+            );
+            emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
+        }
+    }
+
+    private String buildApplicationResultEmail(String name, String jobTitle, JobApplicationStatus status) {
+        boolean isAccepted = (status == JobApplicationStatus.ACCEPTED);
+        String statusColor = isAccepted ? "#22c55e" : "#ef4444";
+        String statusText = isAccepted ? "DUOC CHAP NHAN" : "CHUA PHU HOP";
+        String safeName = escapeHtml(name == null || name.isBlank() ? "ban" : name);
+        String safeJobTitle = escapeHtml(jobTitle == null || jobTitle.isBlank() ? "vi tri da ung tuyen" : jobTitle);
+
+        return "<p style='margin:0 0 14px;'>Xin chao " + safeName + ",</p>" +
+                "<p style='margin:0 0 16px;'>Cam on ban da quan tam va nop don ung tuyen. Nha tuyen dung da xem xet ho so cua ban cho vi tri " +
+                "<strong style='color:#0284c7;'>" + safeJobTitle + "</strong>.</p>" +
+                "<div style='margin:24px 0;padding:15px;background-color:#f8fafc;border-left:5px solid " + statusColor + ";'>" +
+                "  <p style='margin:0;font-size:14px;color:#475569;'>Trang thai ho so:</p>" +
+                "  <h3 style='margin:5px 0 0;color:" + statusColor + ";font-size:18px;'>" + statusText + "</h3>" +
+                "</div>" +
+                "<p style='margin:0;'>" +
+                (isAccepted
+                        ? "Nha tuyen dung se som chu dong lien he voi ban qua so dien thoai hoac email nay de trao doi lich phong van chi tiet."
+                        : "Du chua phu hop voi vi tri nay, thong tin cua ban da duoc luu lai tren he thong. Chuc ban som tim duoc co hoi thuc tap phu hop.") +
+                "</p>";
+    }
+
+    private String escapeHtml(String value) {
+        return value == null ? "" : value
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#039;");
     }
 }

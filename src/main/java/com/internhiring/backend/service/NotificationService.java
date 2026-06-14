@@ -11,11 +11,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
+    private static final Set<String> MANDATORY_EMAIL_TYPES = Set.of(
+            "JOB_APPROVED",
+            "JOB_REJECTED"
+    );
+
     private final NotificationRepository notificationRepository;
     private final EmailService emailService;
 
@@ -40,9 +46,14 @@ public class NotificationService {
         notification.setType(type);
         notificationRepository.save(notification);
 
-        if (user.isEmailNotificationsEnabled()) {
+        if (shouldSendEmail(user, type)) {
             emailService.sendNotificationEmail(user, title, message);
         }
+    }
+
+    private boolean shouldSendEmail(User user, String type) {
+        return user != null
+                && (user.isEmailNotificationsEnabled() || MANDATORY_EMAIL_TYPES.contains(type));
     }
 
     public List<NotificationResponse> getUserNotifications(Long userId) {
