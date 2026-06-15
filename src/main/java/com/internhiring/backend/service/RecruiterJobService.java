@@ -2,15 +2,18 @@ package com.internhiring.backend.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.internhiring.backend.dto.JobChangeLogResponse;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
 import com.internhiring.backend.entity.Company;
 import com.internhiring.backend.entity.Job;
+import com.internhiring.backend.entity.JobChangeLog;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.ResourceNotFoundException;
 import com.internhiring.backend.repository.CompanyRepository;
+import com.internhiring.backend.repository.JobChangeLogRepository;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +35,7 @@ import java.util.stream.Stream;
 public class RecruiterJobService {
 
     private final JobRepository jobRepository;
+    private final JobChangeLogRepository jobChangeLogRepository;
     private final CompanyRepository companyRepository;
     private final NotificationService notificationService;
     private final UserRepository userRepository;
@@ -127,6 +131,32 @@ public class RecruiterJobService {
     }
 
     @Transactional
+    public RecruiterJobResponse updateJob(User recruiter, Long id, RecruiterJobRequest request) {
+        Job job = findOwnJob(recruiter, id);
+        Map<String, Object> previousData = snapshotJob(job);
+
+        applyRequest(job, recruiter, request);
+        job.setDeletedAt(null);
+
+        Map<String, Object> newData = snapshotJob(job);
+        List<String> changedFields = changedFields(previousData, newData);
+        if (!changedFields.isEmpty()) {
+            saveChangeLog(job, recruiter, previousData, newData, changedFields);
+        }
+
+        return RecruiterJobResponse.from(jobRepository.save(job));
+    }
+
+    @Transactional(readOnly = true)
+    public List<JobChangeLogResponse> listChangeLogs(User recruiter, Long id) {
+        findOwnJob(recruiter, id);
+        return jobChangeLogRepository.findByJobIdAndJobRecruiterIdOrderByCreatedAtDesc(id, recruiter.getId())
+                .stream()
+                .map(JobChangeLogResponse::from)
+                .toList();
+    }
+
+    @Transactional
     public void trashJob(User recruiter, Long id) {
         Job job = findOwnJob(recruiter, id);
         job.setDeletedAt(LocalDateTime.now());
@@ -136,6 +166,46 @@ public class RecruiterJobService {
     private Job findOwnJob(User recruiter, Long id) {
         return jobRepository.findByIdAndRecruiterIdAndDeletedAtIsNull(id, recruiter.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+    }
+
+    private void saveChangeLog(Job job, User actor, Map<String, Object> previousData, Map<String, Object> newData, List<String> changedFields) {
+        JobChangeLog log = new JobChangeLog();
+        log.setJob(job);
+        log.setActor(actor);
+        log.setPreviousData(writeJson(previousData));
+        log.setNewData(writeJson(newData));
+        log.setChangedFields(writeJson(changedFields));
+        jobChangeLogRepository.save(log);
+    }
+
+    private Map<String, Object> snapshotJob(Job job) {
+        return Map.of(
+                "title", valueOrEmpty(job.getTitle()),
+                "location", valueOrEmpty(job.getLocation()),
+                "type", valueOrEmpty(job.getType()),
+                "salary", valueOrEmpty(job.getSalary()),
+                "experience", valueOrEmpty(job.getExperience()),
+                "applicationDeadline", job.getApplicationDeadline() == null ? "" : job.getApplicationDeadline().toString(),
+                "description", valueOrEmpty(job.getDescription())
+        );
+    }
+
+    private List<String> changedFields(Map<String, Object> previousData, Map<String, Object> newData) {
+        return newData.keySet().stream()
+                .filter(field -> !Objects.equals(previousData.get(field), newData.get(field)))
+                .toList();
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(value);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to serialize job change log", exception);
+        }
+    }
+
+    private String valueOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private void applyRequest(Job job, User recruiter, RecruiterJobRequest request) {
