@@ -94,6 +94,12 @@ public class RecruiterApplicationService {
         return toCompanyResponse(company);
     }
 
+    public CompanyResponse getCompanyProfileById(Long companyId) {
+        Company company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new IllegalArgumentException("Company profile not found: " + companyId));
+        return toCompanyResponse(company);
+    }
+
     @Transactional
     public RecruiterApplicationResponse submit(User applicant, RecruiterApplicationRequest request) {
         repository.findFirstByApplicantAndStatusOrderByCreatedAtDesc(applicant, RecruiterApplicationStatus.PENDING)

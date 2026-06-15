@@ -66,6 +66,13 @@ public class NotificationService {
         });
     }
 
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        List<Notification> unreadNotifications = notificationRepository.findByUserIdAndIsReadFalse(userId);
+        unreadNotifications.forEach(notification -> notification.setRead(true));
+        notificationRepository.saveAll(unreadNotifications);
+    }
+
     private NotificationResponse toResponse(Notification notif) {
         Long appId = notif.getJobApplication() != null ? notif.getJobApplication().getId() : null;
         Long jobId = notif.getJob() != null

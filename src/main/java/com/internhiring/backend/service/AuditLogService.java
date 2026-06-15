@@ -117,7 +117,8 @@ public class AuditLogService {
                 predicates.add(builder.equal(root.get("targetType"), targetType));
             }
             if (actorEmail != null && !actorEmail.isBlank()) {
-                predicates.add(builder.like(builder.lower(root.get("actorEmail")), "%" + actorEmail.toLowerCase() + "%"));
+                predicates
+                        .add(builder.like(builder.lower(root.get("actorEmail")), "%" + actorEmail.toLowerCase() + "%"));
             }
             if (from != null) {
                 predicates.add(builder.greaterThanOrEqualTo(root.get("createdAt"), from));

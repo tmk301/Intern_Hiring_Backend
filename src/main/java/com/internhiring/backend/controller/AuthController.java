@@ -23,7 +23,6 @@ public class AuthController {
     private final SupabaseUserSyncService supabaseUserSyncService;
     private final UserService userService;
 
-
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {

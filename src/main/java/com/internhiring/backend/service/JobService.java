@@ -65,6 +65,13 @@ public class JobService {
     }
 
     @Transactional
+    public AdminJobResponse toggleHidden(Long id, boolean hidden) {
+        Job job = findJob(id);
+        job.setHidden(hidden);
+        return toResponse(jobRepository.save(job));
+    }
+
+    @Transactional
     public List<JobResponse> getAvailableJobs() {
         hideExpiredJobs();
         List<Job> jobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus.APPROVED);

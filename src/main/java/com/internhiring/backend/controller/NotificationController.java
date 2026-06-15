@@ -34,5 +34,11 @@ public class NotificationController {
         notificationService.markAsRead(principal.getId(), id);
         return ResponseEntity.ok(Map.of("message", "Đã đọc"));
     }
-    
+
+    @PostMapping("/read-all")
+    public ResponseEntity<?> markAllAsRead(@AuthenticationPrincipal AuthenticatedUser principal) {
+        notificationService.markAllAsRead(principal.getId());
+        return ResponseEntity.ok(Map.of("message", "All notifications marked as read"));
+    }
+
 }

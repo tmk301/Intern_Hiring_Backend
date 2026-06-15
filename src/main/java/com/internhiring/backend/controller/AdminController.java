@@ -114,8 +114,8 @@ public class AdminController {
                 AuditAction.ADMIN_JOB_CREATED,
                 AuditTargetType.JOB,
                 response.id(),
-                "Created admin job " + response.title(),
-                Map.of("title", response.title(), "company", nullToEmpty(response.company())));
+                "Created admin job " + nullToEmpty(response.title()),
+                Map.of("title", nullToEmpty(response.title()), "company", nullToEmpty(response.company())));
         return response;
     }
 
@@ -126,8 +126,8 @@ public class AdminController {
                 AuditAction.ADMIN_JOB_TRASHED,
                 AuditTargetType.JOB,
                 id,
-                "Moved job to trash " + response.title(),
-                Map.of("title", response.title()));
+                "Moved job to trash " + nullToEmpty(response.title()),
+                Map.of("title", nullToEmpty(response.title())));
         return response;
     }
 
@@ -138,8 +138,8 @@ public class AdminController {
                 AuditAction.ADMIN_JOB_RESTORED,
                 AuditTargetType.JOB,
                 id,
-                "Restored job " + response.title(),
-                Map.of("title", response.title()));
+                "Restored job " + nullToEmpty(response.title()),
+                Map.of("title", nullToEmpty(response.title())));
         return response;
     }
 
@@ -153,6 +153,18 @@ public class AdminController {
                 id,
                 "Permanently deleted job " + id,
                 Map.of("jobId", String.valueOf(id)));
+    }
+
+    @PatchMapping("/jobs/{id}/hidden")
+    public AdminJobResponse toggleJobHidden(@PathVariable Long id, @Valid @RequestBody com.internhiring.backend.dto.UpdateJobHiddenRequest request) {
+        AdminJobResponse response = jobService.toggleHidden(id, request.hidden());
+        auditLogService.record(
+                AuditAction.ADMIN_JOB_UPDATED,
+                AuditTargetType.JOB,
+                id,
+                (request.hidden() ? "Hidden" : "Unhidden") + " job " + nullToEmpty(response.title()),
+                Map.of("title", nullToEmpty(response.title()), "hidden", String.valueOf(request.hidden())));
+        return response;
     }
 
     @GetMapping("/audit-logs")
