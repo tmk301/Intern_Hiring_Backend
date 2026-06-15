@@ -40,9 +40,13 @@ public class NotificationService {
         notification.setType(type);
         notificationRepository.save(notification);
 
-        if (user.isEmailNotificationsEnabled()) {
+        if (shouldSendEmail(user, type)) {
             emailService.sendNotificationEmail(user, title, message);
         }
+    }
+
+    private boolean shouldSendEmail(User user, String type) {
+        return user != null && user.isEmailNotificationsEnabled();
     }
 
     public List<NotificationResponse> getUserNotifications(Long userId) {

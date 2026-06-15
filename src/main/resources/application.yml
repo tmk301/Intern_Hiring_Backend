@@ -59,6 +59,11 @@ email:
   notifications:
     enabled: ${EMAIL_NOTIFICATIONS_ENABLED:false}
     from: ${EMAIL_FROM:no-reply@intern-hiring.local}
+    edge-url: ${SUPABASE_EDGE_EMAIL_URL:}
+    edge-secret: ${SUPABASE_EDGE_EMAIL_SECRET:}
+  resend:
+    api-key: ${RESEND_API_KEY:}
+    from: ${EMAIL_FROM:InternHiring <onboarding@resend.dev>}
 
 ---
 spring:
