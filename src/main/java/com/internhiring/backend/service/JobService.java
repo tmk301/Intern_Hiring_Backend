@@ -105,6 +105,8 @@ public class JobService {
         job.setLocation(trimToNull(request.location()));
         job.setType(trimToNull(request.type()));
         job.setSalary(trimToNull(request.salary()));
+        job.setCurrency(trimToNull(request.currency()));
+        job.setMode(trimToNull(request.mode()));
         job.setExperience(trimToNull(request.experience()));
         job.setApplicationDeadline(request.applicationDeadline());
         job.setDescription(trimToNull(request.description()));
@@ -122,6 +124,8 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getExperience(),
                 job.getApplicationDeadline(),
                 job.getStatus(),
@@ -143,6 +147,8 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getExperience(),
                 job.getDescription(),
                 job.getApplicationDeadline(),

@@ -13,6 +13,8 @@ public record JobResponse(
         String location,
         String type,
         String salary,
+        String currency,
+        String mode,
         String experience,
         String description,
         LocalDate applicationDeadline,

@@ -167,6 +167,8 @@ public class JobApplicationService {
                 job.getCompany(),
                 job.getLocation(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getType(),
                 applicant.getId(),
                 applicantName,

@@ -59,6 +59,12 @@ public class Job {
     @Column(name = "experience")
     private String experience;
 
+    @Column(name = "currency")
+    private String currency;
+
+    @Column(name = "mode")
+    private String mode;
+
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 

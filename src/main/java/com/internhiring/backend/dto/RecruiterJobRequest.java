@@ -11,6 +11,8 @@ public record RecruiterJobRequest(
         String location,
         @NotBlank(message = "Type is required") String type,
         String salary,
+        String currency,
+        String mode,
         String experience,
         LocalDate applicationDeadline,
         @NotBlank(message = "Description is required") String description

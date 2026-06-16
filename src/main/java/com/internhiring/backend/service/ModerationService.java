@@ -117,6 +117,8 @@ public class ModerationService {
                 job.getCompany(),
                 job.getLocation(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getType(),
                 job.getExperience(),
                 job.getStatus() != null ? job.getStatus().name() : null,

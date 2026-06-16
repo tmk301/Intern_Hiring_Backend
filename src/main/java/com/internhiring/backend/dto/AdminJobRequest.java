@@ -13,6 +13,8 @@ public record AdminJobRequest(
         String location,
         String type,
         String salary,
+        String currency,
+        String mode,
         String experience,
         LocalDate applicationDeadline,
         String description

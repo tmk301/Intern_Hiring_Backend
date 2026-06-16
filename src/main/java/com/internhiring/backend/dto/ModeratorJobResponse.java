@@ -10,6 +10,8 @@ public record ModeratorJobResponse(
         String company,
         String location,
         String salary,
+        String currency,
+        String mode,
         String type,
         String experience,
         String status,

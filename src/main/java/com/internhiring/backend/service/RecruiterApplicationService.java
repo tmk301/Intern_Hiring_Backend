@@ -321,6 +321,8 @@ public class RecruiterApplicationService {
                 job.getCompany(),
                 job.getLocation(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getType(),
                 applicant == null ? null : applicant.getId(),
                 applicantName,
