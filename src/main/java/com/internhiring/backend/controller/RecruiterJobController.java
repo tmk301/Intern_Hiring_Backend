@@ -1,5 +1,6 @@
 package com.internhiring.backend.controller;
 
+import com.internhiring.backend.dto.JobChangeLogResponse;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
 import com.internhiring.backend.dto.UpdateJobHiddenRequest;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -52,6 +54,21 @@ public class RecruiterJobController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateJobHiddenRequest request) {
         return recruiterJobService.updateHidden(currentUser(principal), id, request.hidden());
+    }
+
+    @PutMapping("/{id}")
+    public RecruiterJobResponse updateJob(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable Long id,
+            @Valid @RequestBody RecruiterJobRequest request) {
+        return recruiterJobService.updateJob(currentUser(principal), id, request);
+    }
+
+    @GetMapping("/{id}/change-logs")
+    public List<JobChangeLogResponse> listChangeLogs(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable Long id) {
+        return recruiterJobService.listChangeLogs(currentUser(principal), id);
     }
 
     @DeleteMapping("/{id}")
