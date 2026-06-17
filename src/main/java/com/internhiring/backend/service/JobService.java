@@ -78,6 +78,12 @@ public class JobService {
         return jobs.stream().map(this::toPublicResponse).toList();
     }
 
+    public JobResponse getJobDetail(Long id) {
+        Job job = findJob(id);
+        return toPublicResponse(job);
+    }
+
+
     private void hideExpiredJobs() {
         List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());
         if (expiredJobs.isEmpty()) return;

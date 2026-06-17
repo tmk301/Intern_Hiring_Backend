@@ -20,4 +20,10 @@ public class CompanyController {
     public ResponseEntity<CompanyResponse> getCompany(@PathVariable Long id) {
         return ResponseEntity.ok(applicationService.getCompanyProfileById(id));
     }
+
+    @GetMapping("/recruiter/{recruiterId}")
+    public ResponseEntity<CompanyResponse> getCompanyByRecruiter(@PathVariable Long recruiterId) {
+        return ResponseEntity.ok(applicationService.getCompanyProfileByRecruiterId(recruiterId));
+    }
+
 }
