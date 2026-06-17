@@ -73,6 +73,26 @@ public class NotificationService {
         notificationRepository.saveAll(unreadNotifications);
     }
 
+    @Transactional
+    public void deleteNotification(Long userId, Long notificationId) {
+        notificationRepository.findByIdAndUserId(notificationId, userId)
+                .ifPresent(notificationRepository::delete);
+    }
+
+    @Transactional
+    public void deleteNotifications(Long userId, List<Long> notificationIds) {
+        if (notificationIds == null || notificationIds.isEmpty()) return;
+
+        List<Notification> notifications = notificationRepository.findByUserIdAndIdIn(userId, notificationIds);
+        notificationRepository.deleteAll(notifications);
+    }
+
+    @Transactional
+    public void deleteAllNotifications(Long userId) {
+        List<Notification> notifications = notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        notificationRepository.deleteAll(notifications);
+    }
+
     private NotificationResponse toResponse(Notification notif) {
         Long appId = notif.getJobApplication() != null ? notif.getJobApplication().getId() : null;
         Long jobId = notif.getJob() != null

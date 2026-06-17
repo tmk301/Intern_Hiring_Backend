@@ -41,4 +41,22 @@ public class NotificationController {
         return ResponseEntity.ok(Map.of("message", "All notifications marked as read"));
     }
 
+    @DeleteMapping("/bulk")
+    public ResponseEntity<?> deleteNotifications(@RequestBody List<Long> ids, @AuthenticationPrincipal AuthenticatedUser principal) {
+        notificationService.deleteNotifications(principal.getId(), ids);
+        return ResponseEntity.ok(Map.of("message", "Notifications deleted"));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteNotification(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser principal) {
+        notificationService.deleteNotification(principal.getId(), id);
+        return ResponseEntity.ok(Map.of("message", "Notification deleted"));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<?> deleteAllNotifications(@AuthenticationPrincipal AuthenticatedUser principal) {
+        notificationService.deleteAllNotifications(principal.getId());
+        return ResponseEntity.ok(Map.of("message", "All notifications deleted"));
+    }
+
 }
