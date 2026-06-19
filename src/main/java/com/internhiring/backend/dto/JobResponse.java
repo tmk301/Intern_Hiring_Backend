@@ -21,6 +21,8 @@ public record JobResponse(
         JobStatus status,
         boolean hidden,
         Long recruiterId,
+        long viewCount,
+        long favoriteCount,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         LocalDateTime deletedAt

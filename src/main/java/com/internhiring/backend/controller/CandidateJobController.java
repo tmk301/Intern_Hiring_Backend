@@ -2,6 +2,8 @@ package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.ApplyJobRequest;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.dto.JobResponse;
+import com.internhiring.backend.service.JobFavoriteService;
 import com.internhiring.backend.service.JobApplicationService;
 import com.internhiring.backend.security.AuthenticatedUser; // Đổi lại import này cho khớp với class bảo mật dự án của bạn
 import jakarta.validation.Valid;
@@ -20,6 +22,7 @@ import java.util.Map;
 public class CandidateJobController {
 
     private final JobApplicationService applicationService;
+    private final JobFavoriteService favoriteService;
 
     @GetMapping("/applications")
     @PreAuthorize("hasRole('CANDIDATE')")
@@ -42,5 +45,27 @@ public class CandidateJobController {
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
+    }
+
+    @GetMapping("/favorites")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<List<JobResponse>> getMyFavorites(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(favoriteService.getMyFavorites(principal.getId()));
+    }
+
+    @PostMapping("/jobs/{jobId}/favorite")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<JobResponse> addFavorite(
+            @PathVariable Long jobId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(favoriteService.addFavorite(jobId, principal.getId()));
+    }
+
+    @DeleteMapping("/jobs/{jobId}/favorite")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<JobResponse> removeFavorite(
+            @PathVariable Long jobId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(favoriteService.removeFavorite(jobId, principal.getId()));
     }
 }

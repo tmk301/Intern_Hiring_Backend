@@ -78,6 +78,12 @@ public class Job {
     @Column(name = "hidden", nullable = false, columnDefinition = "boolean default false")
     private boolean hidden = false;
 
+    @Column(name = "view_count", nullable = false, columnDefinition = "bigint default 0")
+    private long viewCount = 0;
+
+    @Column(name = "favorite_count", nullable = false, columnDefinition = "bigint default 0")
+    private long favoriteCount = 0;
+
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
