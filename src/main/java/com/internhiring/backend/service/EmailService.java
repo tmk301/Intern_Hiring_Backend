@@ -179,7 +179,7 @@ public class EmailService {
         String cardColor = safeColor(stringValue(template, "cardColor", "#ffffff"), "#ffffff");
         String textColor = safeColor(stringValue(template, "textColor", "#334155"), "#334155");
         String accentColor = safeColor(stringValue(template, "accentColor", "#2563eb"), "#2563eb");
-        int fontSize = intValue(template, "fontSize", 15, 12, 20);
+        int fontSize = intValue(template, "fontSize", 15, 12, 25);
         String footerText = stringValue(template, "footerText", "Email nay duoc gui tu he thong thong bao InternHiring.");
 
         String imageHtml = StringUtils.hasText(headerImageUrl)
