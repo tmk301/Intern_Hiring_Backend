@@ -17,6 +17,7 @@ public class CandidateApplicationResponse {
     private String currency;
     private String mode;
     private String jobType;
+    private String experience;
     private Long applicantId;
     private String applicantName;
     private String applicantEmail;

@@ -170,6 +170,7 @@ public class JobApplicationService {
                 job.getCurrency(),
                 job.getMode(),
                 job.getType(),
+                job.getExperience(),
                 applicant.getId(),
                 applicantName,
                 applicant.getEmail(),
