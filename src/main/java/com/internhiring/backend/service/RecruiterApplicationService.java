@@ -227,56 +227,60 @@ public class RecruiterApplicationService {
     }
 
     //Lay danh sach dia chi dang ky cua cong ty va chuyen doi tu chu thanh toa do XY
-    public List<AddressCoordinateResponse> getCompanyAddressesAsXY(Long companyId) {
-        Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Company profile not found: " + companyId));
-
-        String jsonAddresses = company.getAddresses();
-        if (jsonAddresses == null || jsonAddresses.isBlank()) {
+    public List<AddressCoordinateResponse> searchCompanyAddressesByLocation(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
             return Collections.emptyList();
         }
+        
+        String lowerKeyword = keyword.trim().toLowerCase();
+        
+        List<Company> companies = companyRepository.findAll();
+        List<AddressCoordinateResponse> result = new ArrayList<>();
 
-        try {
-            List<Map<String, Object>> addressList = objectMapper.readValue(
-                    jsonAddresses, 
-                    new TypeReference<List<Map<String, Object>>>() {}
-            );
-
-            List<AddressCoordinateResponse> result = new ArrayList<>();
-
-            for (Map<String, Object> addr : addressList) {
-                String detail = (String) addr.get("detail");
-                String district = (String) addr.get("district");
-                String province = (String) addr.get("province");
-                
-                String fullAddress = java.util.stream.Stream.of(detail, district, province)
-                        .filter(s -> s != null && !s.isBlank())
-                        .map(String::trim)
-                        .collect(Collectors.joining(", "));
-
-                if (fullAddress.isBlank()) {
-                    continue;
-                }
-
-                // 4. Lấy tọa độ từ API bản đồ
-                double[] coordinates = callGeocodingAPI(fullAddress);
-                
-                result.add(new AddressCoordinateResponse(
-                        fullAddress,
-                        coordinates[0],
-                        coordinates[1]
-                ));
+        for (Company company : companies) {
+            String jsonAddresses = company.getAddresses();
+            if (jsonAddresses == null || jsonAddresses.isBlank()) {
+                continue;
             }
 
-            return result;
+            try {
+                List<Map<String, Object>> addressList = objectMapper.readValue(
+                        jsonAddresses, 
+                        new TypeReference<List<Map<String, Object>>>() {}
+                );
 
-        } catch (Exception e) {
-            throw new RuntimeException("Lỗi trong quá trình giải mã và chuẩn hóa địa chỉ: " + e.getMessage(), e);
+                for (Map<String, Object> addr : addressList) {
+                    String detail = (String) addr.get("detail");
+                    String district = (String) addr.get("district");
+                    String province = (String) addr.get("province");
+                    
+                    String fullAddress = java.util.stream.Stream.of(detail, district, province)
+                            .filter(s -> s != null && !s.isBlank())
+                            .map(String::trim)
+                            .collect(Collectors.joining(", "));
+
+                    if (fullAddress.toLowerCase().contains(lowerKeyword)) {
+                        
+                        double[] coordinates = callGeocodingAPI(fullAddress);
+                        
+                        result.add(new AddressCoordinateResponse(
+                                company.getId(),
+                                company.getCompanyDisplayName(),
+                                fullAddress,
+                                coordinates[0],
+                                coordinates[1]
+                        ));
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("Lỗi xử lý địa chỉ của Company ID " + company.getId() + ": " + e.getMessage());
+            }
         }
-    }
 
+        return result;
+    }
     private double[] callGeocodingAPI(String fullAddress) {
-        return new double[]{106.660172, 10.762622}; 
+        return new double[]{106.6980, 10.7724}; 
     }
 
     private void saveCompanyProfile(RecruiterApplication application, User recruiter) {

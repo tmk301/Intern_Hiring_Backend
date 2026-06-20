@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -24,10 +25,10 @@ public class CompanyController {
         return ResponseEntity.ok(applicationService.getCompanyProfileById(id));
     }
     
-    @GetMapping("/{id}/addresses-xy")
-    public ResponseEntity<List<AddressCoordinateResponse>> getCompanyAddressesAsXY(@PathVariable Long id) {
-        List<AddressCoordinateResponse> addresses = applicationService.getCompanyAddressesAsXY(id);
-        return ResponseEntity.ok(addresses);
+    @GetMapping("/search-by-location")
+    public ResponseEntity<List<AddressCoordinateResponse>> searchByLocation(@RequestParam String keyword) {
+        List<AddressCoordinateResponse> filteredCompanies = applicationService.searchCompanyAddressesByLocation(keyword);
+        return ResponseEntity.ok(filteredCompanies);
     }
 
     @GetMapping("/recruiter/{recruiterId}")
