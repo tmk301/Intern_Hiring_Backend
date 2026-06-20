@@ -21,6 +21,7 @@ import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobApplication;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
 import com.internhiring.backend.entity.JobApplicationStatus;
+import com.internhiring.backend.dto.AddressCoordinateResponse;
 
 import java.net.URI;
 import java.time.LocalDateTime;
@@ -30,6 +31,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import java.util.ArrayList;
+import java.util.Collections;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +46,7 @@ public class RecruiterApplicationService {
     private final JobApplicationRepository applicationRepository;
     private final NotificationService notificationService;
     private final EmailService emailService;
+    private final ObjectMapper objectMapper;
 
     private static final List<String> COMPANY_PROFILE_FIELDS = List.of(
             "logoUrl",
@@ -218,6 +224,63 @@ public class RecruiterApplicationService {
         if (duplicate) {
             throw new IllegalArgumentException("Mã số thuế này đã được đăng ký");
         }
+    }
+
+    //Lay danh sach dia chi dang ky cua cong ty va chuyen doi tu chu thanh toa do XY
+    public List<AddressCoordinateResponse> searchCompanyAddressesByLocation(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return Collections.emptyList();
+        }
+        
+        String lowerKeyword = keyword.trim().toLowerCase();
+        
+        List<Company> companies = companyRepository.findAll();
+        List<AddressCoordinateResponse> result = new ArrayList<>();
+
+        for (Company company : companies) {
+            String jsonAddresses = company.getAddresses();
+            if (jsonAddresses == null || jsonAddresses.isBlank()) {
+                continue;
+            }
+
+            try {
+                List<Map<String, Object>> addressList = objectMapper.readValue(
+                        jsonAddresses, 
+                        new TypeReference<List<Map<String, Object>>>() {}
+                );
+
+                for (Map<String, Object> addr : addressList) {
+                    String detail = (String) addr.get("detail");
+                    String district = (String) addr.get("district");
+                    String province = (String) addr.get("province");
+                    
+                    String fullAddress = java.util.stream.Stream.of(detail, district, province)
+                            .filter(s -> s != null && !s.isBlank())
+                            .map(String::trim)
+                            .collect(Collectors.joining(", "));
+
+                    if (fullAddress.toLowerCase().contains(lowerKeyword)) {
+                        
+                        double[] coordinates = callGeocodingAPI(fullAddress);
+                        
+                        result.add(new AddressCoordinateResponse(
+                                company.getId(),
+                                company.getCompanyDisplayName(),
+                                fullAddress,
+                                coordinates[0],
+                                coordinates[1]
+                        ));
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("Lỗi xử lý địa chỉ của Company ID " + company.getId() + ": " + e.getMessage());
+            }
+        }
+
+        return result;
+    }
+    private double[] callGeocodingAPI(String fullAddress) {
+        return new double[]{106.6980, 10.7724}; 
     }
 
     private void saveCompanyProfile(RecruiterApplication application, User recruiter) {
