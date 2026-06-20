@@ -102,6 +102,15 @@ public class RecruiterApplicationController {
         return ResponseEntity.ok(applicationService.submit(currentUser(principal), request));
     }
 
+    @GetMapping("/applications/me/pending")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
+    public ResponseEntity<RecruiterApplicationResponse> getOwnPendingApplication(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return applicationService.getPendingApplication(currentUser(principal))
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
     @GetMapping("/company")
     @PreAuthorize("hasRole('RECRUITER')")
     public ResponseEntity<CompanyResponse> getCompanyProfile(

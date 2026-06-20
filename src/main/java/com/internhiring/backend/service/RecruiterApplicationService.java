@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,6 +87,13 @@ public class RecruiterApplicationService {
         RecruiterApplication application = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Recruiter application not found: " + id));
         return toResponse(application);
+    }
+
+    public Optional<RecruiterApplicationResponse> getPendingApplication(User applicant) {
+        return repository.findFirstByApplicantIdAndStatusOrderByCreatedAtDesc(
+                        applicant.getId(),
+                        RecruiterApplicationStatus.PENDING)
+                .map(this::toResponse);
     }
 
     public CompanyResponse getCompanyProfile(User recruiter) {

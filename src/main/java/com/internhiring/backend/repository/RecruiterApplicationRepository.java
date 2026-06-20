@@ -16,4 +16,8 @@ public interface RecruiterApplicationRepository extends JpaRepository<RecruiterA
     Optional<RecruiterApplication> findFirstByApplicantAndStatusOrderByCreatedAtDesc(
             User applicant,
             RecruiterApplicationStatus status);
+
+    Optional<RecruiterApplication> findFirstByApplicantIdAndStatusOrderByCreatedAtDesc(
+            Long applicantId,
+            RecruiterApplicationStatus status);
 }
