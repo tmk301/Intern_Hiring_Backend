@@ -50,10 +50,10 @@ admin:
 
 # Supabase Configuration
 supabase:
-  project-ref: ${SUPABASE_PROJECT_ID:awdxntwtdmwxlybkwajp}
+  project-ref: ${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}
   anon-key: ${SUPABASE_ANON}
   service-role-key: ${SUPABASE_SERVICE_ROLE}
-  jwks-uri: https://${SUPABASE_PROJECT_ID:awdxntwtdmwxlybkwajp}.supabase.co/auth/v1/jwt/jwks
+  jwks-uri: https://${SUPABASE_PROJECT_ID:hpcftizswcxosgcjoegt}.supabase.co/auth/v1/jwt/jwks
 
 email:
   notifications:
