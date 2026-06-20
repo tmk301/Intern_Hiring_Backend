@@ -106,6 +106,12 @@ public class RecruiterApplicationService {
         return toCompanyResponse(company);
     }
 
+    public List<CompanyResponse> getApprovedCompanyProfiles() {
+        return companyRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::toCompanyResponse)
+                .toList();
+    }
+
     @Transactional
     public RecruiterApplicationResponse submit(User applicant, RecruiterApplicationRequest request) {
         repository.findFirstByApplicantAndStatusOrderByCreatedAtDesc(applicant, RecruiterApplicationStatus.PENDING)

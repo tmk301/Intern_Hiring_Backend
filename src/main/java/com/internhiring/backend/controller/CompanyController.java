@@ -20,6 +20,11 @@ public class CompanyController {
 
     private final RecruiterApplicationService applicationService;
 
+    @GetMapping
+    public ResponseEntity<List<CompanyResponse>> getCompanies() {
+        return ResponseEntity.ok(applicationService.getApprovedCompanyProfiles());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<CompanyResponse> getCompany(@PathVariable Long id) {
         return ResponseEntity.ok(applicationService.getCompanyProfileById(id));

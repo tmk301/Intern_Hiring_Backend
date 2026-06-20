@@ -99,6 +99,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return "/api/site-config".equals(path)
                 || "/api/jobs".equals(path)
                 || path.startsWith("/api/jobs/")
+                || "/api/companies".equals(path)
+                || path.startsWith("/api/companies/")
                 || "/api/recruiter/form-fields".equals(path)
                 || path.startsWith("/api/categories/");
     }
