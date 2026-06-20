@@ -30,6 +30,7 @@ public class JobApplication {
     @Column(name = "applied_cv_url", nullable = false)
     private String appliedCvUrl;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private JobApplicationStatus status = JobApplicationStatus.PENDING;
 
