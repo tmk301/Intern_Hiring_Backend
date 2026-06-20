@@ -78,6 +78,27 @@ public class JobService {
         return jobs.stream().map(this::toPublicResponse).toList();
     }
 
+    @Transactional
+    public List<JobResponse> getFeaturedJobs() {
+        hideExpiredJobs();
+        List<Job> jobs = jobRepository.findFeaturedJobs(
+                JobStatus.APPROVED,
+                10L,
+                5L
+        );
+        return jobs.stream().map(this::toPublicResponse).toList();
+    }
+
+    @Transactional
+    public JobResponse getJobDetail(Long id) {
+        hideExpiredJobs();
+        Job job = findPublicJob(id);
+        jobRepository.incrementViewCount(job.getId());
+        Job updatedJob = findPublicJob(id);
+        return toPublicResponse(updatedJob);
+    }
+
+
     private void hideExpiredJobs() {
         List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());
         if (expiredJobs.isEmpty()) return;
@@ -89,6 +110,15 @@ public class JobService {
     private Job findJob(Long id) {
         return jobRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+    }
+
+    private Job findPublicJob(Long id) {
+        Job job = jobRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+        if (job.isHidden() || job.getStatus() != JobStatus.APPROVED) {
+            throw new ResourceNotFoundException("Job not found: " + id);
+        }
+        return job;
     }
 
     private void applyRequest(Job job, AdminJobRequest request) {
@@ -105,6 +135,8 @@ public class JobService {
         job.setLocation(trimToNull(request.location()));
         job.setType(trimToNull(request.type()));
         job.setSalary(trimToNull(request.salary()));
+        job.setCurrency(trimToNull(request.currency()));
+        job.setMode(trimToNull(request.mode()));
         job.setExperience(trimToNull(request.experience()));
         job.setApplicationDeadline(request.applicationDeadline());
         job.setDescription(trimToNull(request.description()));
@@ -122,6 +154,8 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getExperience(),
                 job.getApplicationDeadline(),
                 job.getStatus(),
@@ -132,7 +166,7 @@ public class JobService {
     }
 
     // Chỉ trả về những việc làm đã được duyệt và chưa bị xóa (user)
-    private JobResponse toPublicResponse(Job job) {
+    public JobResponse toPublicResponse(Job job) {
         User recruiter = job.getRecruiter();
         return new JobResponse(
                 job.getId(),
@@ -143,12 +177,16 @@ public class JobService {
                 job.getLocation(),
                 job.getType(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getExperience(),
                 job.getDescription(),
                 job.getApplicationDeadline(),
                 job.getStatus(),
                 job.isHidden(),
                 recruiter == null ? null : recruiter.getId(),
+                job.getViewCount(),
+                job.getFavoriteCount(),
                 job.getCreatedAt(),
                 job.getUpdatedAt(),
                 job.getDeletedAt()

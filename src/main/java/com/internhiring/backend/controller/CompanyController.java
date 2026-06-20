@@ -29,4 +29,9 @@ public class CompanyController {
         List<AddressCoordinateResponse> addresses = applicationService.getCompanyAddressesAsXY(id);
         return ResponseEntity.ok(addresses);
     }
+
+    @GetMapping("/recruiter/{recruiterId}")
+    public ResponseEntity<CompanyResponse> getCompanyByRecruiter(@PathVariable Long recruiterId) {
+        return ResponseEntity.ok(applicationService.getCompanyProfileByRecruiterId(recruiterId));
+    }
 }

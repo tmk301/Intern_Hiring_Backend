@@ -35,6 +35,15 @@ public class ModerationService {
     }
 
     @Transactional(readOnly = true)
+    public List<ModeratorJobResponse> getAllJobs() {
+        return jobRepository
+                .findByDeletedAtIsNullOrderByCreatedAtDesc()
+                .stream()
+                .map(this::toModeratorJobResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ModeratorJobResponse getJobDetail(Long jobId) {
         Job job = findActiveJob(jobId);
         return toModeratorJobResponse(job);
@@ -93,6 +102,22 @@ public class ModerationService {
         return toModeratorJobResponse(savedJob);
     }
 
+    @Transactional
+    public ModeratorJobResponse toggleJobHidden(Long jobId, boolean hidden) {
+        Job job = findActiveJob(jobId);
+        job.setHidden(hidden);
+        job.setUpdatedAt(LocalDateTime.now());
+        return toModeratorJobResponse(jobRepository.save(job));
+    }
+
+    @Transactional
+    public ModeratorJobResponse trashJob(Long jobId) {
+        Job job = findActiveJob(jobId);
+        job.setDeletedAt(LocalDateTime.now());
+        job.setUpdatedAt(LocalDateTime.now());
+        return toModeratorJobResponse(jobRepository.save(job));
+    }
+
     private void notifyRecruiter(Job job, String title, String message, String type) {
         User recruiter = job.getRecruiter();
         if (recruiter != null) {
@@ -117,6 +142,8 @@ public class ModerationService {
                 job.getCompany(),
                 job.getLocation(),
                 job.getSalary(),
+                job.getCurrency(),
+                job.getMode(),
                 job.getType(),
                 job.getExperience(),
                 job.getStatus() != null ? job.getStatus().name() : null,

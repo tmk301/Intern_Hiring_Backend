@@ -6,6 +6,9 @@ import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.service.AuditLogService;
 import com.internhiring.backend.service.ModerationService;
 import lombok.RequiredArgsConstructor;
+import com.internhiring.backend.dto.UpdateJobHiddenRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +25,11 @@ public class ModeratorJobController {
 
     private final ModerationService jobModerationService;
     private final AuditLogService auditLogService;
+
+    @GetMapping
+    public List<ModeratorJobResponse> getAllJobs() {
+        return jobModerationService.getAllJobs();
+    }
 
     @GetMapping("/pending")
     public List<ModeratorJobResponse> getPendingJobs() {
@@ -53,6 +61,32 @@ public class ModeratorJobController {
                 AuditTargetType.JOB,
                 jobId,
                 "Rejected job " + response.title(),
+                Map.of("title", response.title()));
+        return response;
+    }
+
+    @PatchMapping("/{jobId}/hidden")
+    public ModeratorJobResponse toggleJobHidden(
+            @PathVariable Long jobId,
+            @Valid @RequestBody UpdateJobHiddenRequest request) {
+        ModeratorJobResponse response = jobModerationService.toggleJobHidden(jobId, request.hidden());
+        auditLogService.record(
+                AuditAction.ADMIN_JOB_UPDATED,
+                AuditTargetType.JOB,
+                jobId,
+                (request.hidden() ? "Hidden" : "Unhidden") + " job " + response.title(),
+                Map.of("title", response.title(), "hidden", String.valueOf(request.hidden())));
+        return response;
+    }
+
+    @PatchMapping("/{jobId}/trash")
+    public ModeratorJobResponse trashJob(@PathVariable Long jobId) {
+        ModeratorJobResponse response = jobModerationService.trashJob(jobId);
+        auditLogService.record(
+                AuditAction.ADMIN_JOB_TRASHED,
+                AuditTargetType.JOB,
+                jobId,
+                "Moved job to trash " + response.title(),
                 Map.of("title", response.title()));
         return response;
     }

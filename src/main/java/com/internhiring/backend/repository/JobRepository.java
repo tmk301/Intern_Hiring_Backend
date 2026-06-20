@@ -5,6 +5,9 @@ import com.internhiring.backend.entity.JobStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -35,7 +38,29 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     List<Job> findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus status);
 
+    @Query("""
+            select j from Job j
+            where j.deletedAt is null
+              and j.hidden = false
+              and j.status = :status
+              and (j.viewCount > :minViews or j.favoriteCount > :minFavorites)
+            order by j.favoriteCount desc, j.viewCount desc, j.createdAt desc
+            """)
+    List<Job> findFeaturedJobs(@Param("status") JobStatus status, @Param("minViews") long minViews, @Param("minFavorites") long minFavorites);
+
     List<Job> findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate date);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Job j set j.viewCount = j.viewCount + 1 where j.id = :id")
+    int incrementViewCount(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Job j set j.favoriteCount = j.favoriteCount + 1 where j.id = :id")
+    int incrementFavoriteCount(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Job j set j.favoriteCount = case when j.favoriteCount > 0 then j.favoriteCount - 1 else 0 end where j.id = :id")
+    int decrementFavoriteCount(@Param("id") Long id);
     
     long countByRecruiterIdAndStatus(Long recruiterId, JobStatus status);
 }

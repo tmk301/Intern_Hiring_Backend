@@ -110,20 +110,20 @@ public class RecruiterApplicationController {
     }
 
     @GetMapping("/applications")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     public ResponseEntity<List<RecruiterApplicationResponse>> list(
             @RequestParam(required = false) RecruiterApplicationStatus status) {
         return ResponseEntity.ok(applicationService.getApplications(status));
     }
 
     @GetMapping("/applications/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     public ResponseEntity<RecruiterApplicationResponse> getApplication(@PathVariable Long id) {
         return ResponseEntity.ok(applicationService.getApplication(id));
     }
 
     @PostMapping("/applications/{id}/review")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     public ResponseEntity<RecruiterApplicationResponse> review(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser principal,

@@ -184,6 +184,8 @@ public class RecruiterJobService {
                 "location", valueOrEmpty(job.getLocation()),
                 "type", valueOrEmpty(job.getType()),
                 "salary", valueOrEmpty(job.getSalary()),
+                "currency", valueOrEmpty(job.getCurrency()),
+                "mode", valueOrEmpty(job.getMode()),
                 "experience", valueOrEmpty(job.getExperience()),
                 "applicationDeadline", job.getApplicationDeadline() == null ? "" : job.getApplicationDeadline().toString(),
                 "description", valueOrEmpty(job.getDescription())
@@ -219,6 +221,8 @@ public class RecruiterJobService {
         job.setLocation(resolveRegisteredLocation(company, request.location()));
         job.setType(trimToNull(request.type()));
         job.setSalary(trimToNull(request.salary()));
+        job.setCurrency(trimToNull(request.currency()));
+        job.setMode(trimToNull(request.mode()));
         job.setExperience(trimToNull(request.experience()));
         job.setApplicationDeadline(request.applicationDeadline());
         job.setDescription(trimToNull(request.description()));
