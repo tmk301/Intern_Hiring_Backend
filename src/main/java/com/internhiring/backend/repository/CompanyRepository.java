@@ -9,4 +9,5 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     Optional<Company> findByRecruiterId(Long recruiterId);
 
     boolean existsByTaxCodeIgnoreCaseAndRecruiterIdNot(String taxCode, Long recruiterId);
+    
 }
