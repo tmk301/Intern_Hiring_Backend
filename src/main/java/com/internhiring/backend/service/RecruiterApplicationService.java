@@ -22,6 +22,7 @@ import com.internhiring.backend.entity.JobApplication;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
 import com.internhiring.backend.entity.JobApplicationStatus;
 import com.internhiring.backend.dto.AddressCoordinateResponse;
+import com.internhiring.backend.util.Translator;
 
 import java.net.URI;
 import java.time.LocalDateTime;
@@ -225,7 +226,7 @@ public class RecruiterApplicationService {
         if (taxCode == null || taxCode.isBlank()) return;
 
         if (companyRepository.existsByTaxCodeIgnoreCaseAndRecruiterIdNot(taxCode, applicant.getId())) {
-            throw new IllegalArgumentException("Mã số thuế này đã được đăng ký");
+            throw new IllegalArgumentException(Translator.toLocale("error.tax_code_registered"));
         }
 
         boolean duplicate = repository.findAll().stream()
@@ -236,7 +237,7 @@ public class RecruiterApplicationService {
                 .anyMatch(existingTaxCode -> existingTaxCode != null && taxCode.equalsIgnoreCase(existingTaxCode));
 
         if (duplicate) {
-            throw new IllegalArgumentException("Mã số thuế này đã được đăng ký");
+            throw new IllegalArgumentException(Translator.toLocale("error.tax_code_registered"));
         }
     }
 
@@ -287,7 +288,7 @@ public class RecruiterApplicationService {
                     }
                 }
             } catch (Exception e) {
-                System.err.println("Lỗi xử lý địa chỉ của Company ID " + company.getId() + ": " + e.getMessage());
+                System.err.println("Error processing address for Company ID " + company.getId() + ": " + e.getMessage());
             }
         }
 
@@ -414,26 +415,28 @@ public class RecruiterApplicationService {
     @Transactional
     public void updateApplicationStatus(Long jobId, Long applicationId, String status, Long recruiterId) {
         JobApplication application = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ ứng tuyển."));
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.application_not_found")));
 
         if (!application.getJob().getId().equals(jobId)) {
-            throw new RuntimeException("Hồ sơ không khớp với công việc này.");
+            throw new RuntimeException(Translator.toLocale("error.application_mismatch"));
         }
 
         JobApplicationStatus enumStatus;
         try {
             enumStatus = JobApplicationStatus.valueOf(status);
         } catch (IllegalArgumentException e) {
-            throw new RuntimeException("Trạng thái không hợp lệ: " + status);
+            throw new RuntimeException(Translator.toLocale("error.invalid_status", new Object[]{status}));
         }
 
         application.setStatus(enumStatus); 
         applicationRepository.save(application);
 
-        String title = (enumStatus == JobApplicationStatus.ACCEPTED) ? "Hồ sơ đã được duyệt " : "Kết quả ứng tuyển";
+        String title = (enumStatus == JobApplicationStatus.ACCEPTED) 
+            ? Translator.toLocale("notification.application.approved.title") 
+            : Translator.toLocale("notification.application.rejected.title");
         String message = (enumStatus == JobApplicationStatus.ACCEPTED) 
-            ? "Tuyệt vời! CV của bạn đã được Nhà tuyển dụng chấp nhận." 
-            : "Rất tiếc, CV của bạn chưa phù hợp với vị trí này.";
+            ? Translator.toLocale("notification.application.approved.desc") 
+            : Translator.toLocale("notification.application.rejected.desc");
         
         notificationService.sendNotification(
             application.getApplicant(),
@@ -445,7 +448,7 @@ public class RecruiterApplicationService {
 
         User applicant = application.getApplicant();
         if (applicant != null && applicant.getEmail() != null) {
-            String emailSubject = "[InternHiring] " + title;
+            String emailSubject = Translator.toLocale("email.subject.application_result", new Object[]{title});
             String emailBody = buildApplicationResultEmail(
                     applicant.getFirstName() + " " + applicant.getLastName(),
                     application.getJob().getTitle(),
@@ -458,24 +461,25 @@ public class RecruiterApplicationService {
     private String buildApplicationResultEmail(String name, String jobTitle, JobApplicationStatus status) {
         boolean isAccepted = (status == JobApplicationStatus.ACCEPTED);
         String statusColor = isAccepted ? "#22c55e" : "#ef4444";
-        String statusText = isAccepted ? "ĐƯỢC CHẤP NHẬN" : "CHƯA PHÙ HỢP";
+        String statusText = isAccepted 
+            ? Translator.toLocale("email.result.status.accepted") 
+            : Translator.toLocale("email.result.status.rejected");
         
         return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
-                "  <h2 style='color: #0f172a;'>Xin chào " + name + ",</h2>" +
+                "  <h2 style='color: #0f172a;'>" + Translator.toLocale("email.common.greeting", new Object[]{name}) + "</h2>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    Cảm ơn bạn đã quan tâm và nộp đơn ứng tuyển vào nền tảng của chúng tôi. Nhà tuyển dụng đã xem xét hồ sơ của bạn cho vị trí: " +
-                "    <strong style='color: #0284c7;'>" + jobTitle + "</strong>." +
+                "    " + Translator.toLocale("email.result.body1", new Object[]{jobTitle}) +
                 "  </p>" +
                 "  <div style='margin: 25px 0; padding: 15px; background-color: #f8fafc; border-left: 5px solid " + statusColor + ";'>" +
-                "    <p style='margin: 0; font-size: 14px; color: #475569;'>Trạng thái hồ sơ:</p>" +
+                "    <p style='margin: 0; font-size: 14px; color: #475569;'>" + Translator.toLocale("email.result.status_label") + "</p>" +
                 "    <h3 style='margin: 5px 0 0 0; color: " + statusColor + "; font-size: 18px;'>" + statusText + "</h3>" +
                 "  </div>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    " + (isAccepted ? "Nhà tuyển dụng sẽ sớm chủ động liên hệ với bạn qua số điện thoại hoặc email này để trao đổi lịch phỏng vấn chi tiết. Bạn hãy chú ý điện thoại nhé!" 
-                                    : "Dù chưa có cơ hội đồng hành cùng nhau lần này, thông tin của bạn đã được lưu lại hệ thống. Chúc bạn sẽ sớm tìm được một cơ hội thực tập phù hợp nhất trong tương lai.") +
+                "    " + (isAccepted ? Translator.toLocale("email.result.body.accepted") 
+                                    : Translator.toLocale("email.result.body.rejected")) +
                 "  </p>" +
                 "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
-                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>Đây là email tự động từ hệ thống hỗ trợ tuyển dụng thực tập InternHiring.</p>" +
+                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>" + Translator.toLocale("email.common.footer") + "</p>" +
                 "</div>";
     }
 }

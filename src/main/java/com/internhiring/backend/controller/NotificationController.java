@@ -1,6 +1,7 @@
 package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.NotificationResponse;
+import com.internhiring.backend.util.Translator;
 import com.internhiring.backend.security.AuthenticatedUser;
 import com.internhiring.backend.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ public class NotificationController {
     @PostMapping("/{id}/read")
     public ResponseEntity<?> markAsRead(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser principal) {
         notificationService.markAsRead(principal.getId(), id);
-        return ResponseEntity.ok(Map.of("message", "Đã đọc"));
+        return ResponseEntity.ok(Map.of("message", Translator.toLocale("api.success.read")));
     }
 
     @PostMapping("/read-all")

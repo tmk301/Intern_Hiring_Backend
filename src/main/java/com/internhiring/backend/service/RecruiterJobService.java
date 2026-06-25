@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.regex.Pattern;
+import com.internhiring.backend.util.Translator;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -86,8 +87,8 @@ public class RecruiterJobService {
             notificationService.sendJobNotification(
                     recruiter,
                     job,
-                    "JD đã được đăng",
-                    "Tin tuyển dụng \"" + job.getTitle() + "\" đã được duyệt tự động và hiển thị với ứng viên.",
+                    Translator.toLocale("notification.job_approved.title"),
+                    Translator.toLocale("notification.job_approved.desc", new Object[]{job.getTitle()}),
                     "JOB_APPROVED"
             );
             return;
@@ -96,8 +97,8 @@ public class RecruiterJobService {
         notificationService.sendJobNotification(
                 recruiter,
                 job,
-                "JD đang chờ duyệt",
-                "Tin tuyển dụng \"" + job.getTitle() + "\" đã được gửi và đang chờ Admin/Moderator duyệt.",
+                Translator.toLocale("notification.job_pending.title"),
+                Translator.toLocale("notification.job_pending.desc", new Object[]{job.getTitle()}),
                 "JOB_PENDING_REVIEW"
         );
 
@@ -105,8 +106,8 @@ public class RecruiterJobService {
                 notificationService.sendJobNotification(
                         reviewer,
                         job,
-                        "Có JD mới chờ duyệt",
-                        recruiter.getEmail() + " vừa đăng JD \"" + job.getTitle() + "\".",
+                        Translator.toLocale("notification.job_wait_approve.title"),
+                        Translator.toLocale("notification.job_wait_approve.desc", new Object[]{recruiter.getEmail(), job.getTitle()}),
                         "JOB_REVIEW_REQUEST"
                 )
         );

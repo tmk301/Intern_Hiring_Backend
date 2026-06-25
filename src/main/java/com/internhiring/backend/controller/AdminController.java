@@ -1,6 +1,7 @@
 package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.AdminJobRequest;
+import com.internhiring.backend.util.Translator;
 import com.internhiring.backend.dto.AdminJobResponse;
 import com.internhiring.backend.dto.AuditLogResponse;
 import com.internhiring.backend.dto.CompanyResponse;
@@ -192,7 +193,7 @@ public class AdminController {
         try {
             userService.setUserTrusted(userId, request.isTrusted());
             return ResponseEntity.ok(Map.of(
-                "message", "Cập nhật quyền đối tác uy tín thành công!", 
+                "message", Translator.toLocale("api.success.trusted_partner"), 
                 "isTrusted", request.isTrusted()
             ));
         } catch (Exception e) {

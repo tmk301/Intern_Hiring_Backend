@@ -1,6 +1,7 @@
 package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.RecruiterApplicationRequest;
+import com.internhiring.backend.util.Translator;
 import com.internhiring.backend.dto.RecruiterApplicationResponse;
 import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldRequest;
@@ -174,7 +175,7 @@ public class RecruiterApplicationController {
 
         try {
             applicationService.updateApplicationStatus(jobId, applicationId, request.getStatus(), principal.getId());
-            return ResponseEntity.ok(Map.of("message", "Cập nhật trạng thái thành công"));
+            return ResponseEntity.ok(Map.of("message", Translator.toLocale("api.success.status_update")));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }

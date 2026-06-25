@@ -14,6 +14,7 @@ import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.entity.JobApplicationStatus;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.util.Translator;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,34 +34,34 @@ public class JobApplicationService {
     public void applyForJob(Long jobId, Long applicantId, ApplyJobRequest request) {
 
         if (applicationRepository.existsByJobIdAndApplicantId(jobId, applicantId)) {
-            throw new RuntimeException("Bạn đã nộp đơn cho công việc này rồi.");
+            throw new RuntimeException(Translator.toLocale("error.already_applied"));
         }
 
         User user = userRepository.findById(applicantId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin ứng viên."));
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.candidate_not_found")));
 
         if (user.getCvList() == null || user.getCvList().isEmpty()) {
-            throw new RuntimeException("Hồ sơ của bạn chưa có CV nào.");
+            throw new RuntimeException(Translator.toLocale("error.no_cv"));
         }
 
         Job job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy công việc."));
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.job_not_found")));
 
         if (job.getDeletedAt() != null || job.isHidden() || job.getStatus() != JobStatus.APPROVED) {
-            throw new RuntimeException("Tin tuyển dụng không còn nhận hồ sơ.");
+            throw new RuntimeException(Translator.toLocale("error.job_closed"));
         }
 
         if (job.getApplicationDeadline() != null && job.getApplicationDeadline().isBefore(LocalDate.now())) {
             job.setHidden(true);
             jobRepository.save(job);
-            throw new RuntimeException("Tin tuyển dụng đã hết hạn nộp hồ sơ.");
+            throw new RuntimeException(Translator.toLocale("error.job_expired"));
         }
 
         String verifiedCvUrl = user.getCvList().stream()
                 .filter(cv -> cv.getId().equals(request.getCvId()))
                 .map(CvItem::getUrl)
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("CV không hợp lệ hoặc bạn không có quyền truy cập CV này."));
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.invalid_cv")));
 
         JobApplication application = new JobApplication();
         application.setJob(job);
@@ -72,7 +73,7 @@ public class JobApplicationService {
 
         // Send confirmation email to candidate
         if (user.getEmail() != null) {
-            String candidateSubject = "[InternHiring] Xác nhận nộp hồ sơ thành công";
+            String candidateSubject = Translator.toLocale("email.subject.apply_confirm");
             String candidateBody = buildSubmissionConfirmationEmail(
                     user.getFirstName() + " " + user.getLastName(),
                     job.getTitle(),
@@ -88,14 +89,14 @@ public class JobApplicationService {
                 notificationService.sendNotification(
                     recruiter,
                     application,
-                    "Có ứng viên mới!",
-                    "Ứng viên " + user.getFirstName() + " vừa nộp CV vào vị trí: " + job.getTitle(),
+                    Translator.toLocale("notification.new_candidate.title"),
+                    Translator.toLocale("notification.new_candidate.desc", new Object[]{user.getFirstName(), job.getTitle()}),
                     "NEW_APPLICATION"
                 );
 
                 // Send email to recruiter
                 if (recruiter.getEmail() != null) {
-                    String recruiterSubject = "[InternHiring] Ứng viên mới cho vị trí " + job.getTitle();
+                    String recruiterSubject = Translator.toLocale("email.subject.new_candidate", new Object[]{job.getTitle()});
                     String recruiterBody = buildNewApplicationEmail(
                             recruiter.getFirstName() + " " + recruiter.getLastName(),
                             user.getFirstName() + " " + user.getLastName(),
@@ -109,29 +110,29 @@ public class JobApplicationService {
 
     private String buildSubmissionConfirmationEmail(String name, String jobTitle, String company) {
         return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
-                "  <h2 style='color: #0f172a;'>Xin chào " + name + ",</h2>" +
+                "  <h2 style='color: #0f172a;'>" + Translator.toLocale("email.common.greeting", new Object[]{name}) + "</h2>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    Bạn đã nộp hồ sơ thành công cho vị trí <strong style='color: #0284c7;'>" + jobTitle + "</strong> tại <strong>" + company + "</strong>." +
+                "    " + Translator.toLocale("email.apply_confirm.body1", new Object[]{jobTitle, company}) +
                 "  </p>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    Nhà tuyển dụng sẽ xem xét hồ sơ của bạn và phản hồi trong thời gian sớm nhất. Bạn có thể theo dõi trạng thái ứng tuyển của mình trên hệ thống." +
+                "    " + Translator.toLocale("email.apply_confirm.body2") +
                 "  </p>" +
                 "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
-                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>Đây là email tự động từ hệ thống hỗ trợ tuyển dụng thực tập InternHiring.</p>" +
+                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>" + Translator.toLocale("email.common.footer") + "</p>" +
                 "</div>";
     }
 
     private String buildNewApplicationEmail(String recruiterName, String candidateName, String jobTitle) {
         return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
-                "  <h2 style='color: #0f172a;'>Xin chào " + recruiterName + ",</h2>" +
+                "  <h2 style='color: #0f172a;'>" + Translator.toLocale("email.common.greeting", new Object[]{recruiterName}) + "</h2>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    Bạn vừa nhận được hồ sơ ứng tuyển mới từ <strong>" + candidateName + "</strong> cho vị trí <strong style='color: #0284c7;'>" + jobTitle + "</strong>." +
+                "    " + Translator.toLocale("email.new_candidate.body1", new Object[]{candidateName, jobTitle}) +
                 "  </p>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    Vui lòng đăng nhập vào hệ thống để xem chi tiết CV và tiến hành duyệt hồ sơ." +
+                "    " + Translator.toLocale("email.new_candidate.body2") +
                 "  </p>" +
                 "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
-                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>Đây là email tự động từ hệ thống hỗ trợ tuyển dụng thực tập InternHiring.</p>" +
+                "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>" + Translator.toLocale("email.common.footer") + "</p>" +
                 "</div>";
     }
 
@@ -145,7 +146,7 @@ public class JobApplicationService {
             try {
                 enumStatus = JobApplicationStatus.valueOf(status.toUpperCase());
             } catch (IllegalArgumentException e) {
-                throw new RuntimeException("Trạng thái không hợp lệ: " + status);
+                throw new RuntimeException(Translator.toLocale("error.invalid_status", new Object[]{status}));
             }
             applications = applicationRepository.findByApplicantIdAndStatusOrderByAppliedAtDesc(applicantId, enumStatus);
         }

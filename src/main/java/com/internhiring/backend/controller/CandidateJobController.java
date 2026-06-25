@@ -1,6 +1,7 @@
 package com.internhiring.backend.controller;
 
 import com.internhiring.backend.dto.ApplyJobRequest;
+import com.internhiring.backend.util.Translator;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
 import com.internhiring.backend.dto.JobResponse;
 import com.internhiring.backend.service.JobFavoriteService;
@@ -41,7 +42,7 @@ public class CandidateJobController {
 
         try {
             applicationService.applyForJob(jobId, principal.getId(), request);
-            return ResponseEntity.ok(Map.of("message", "Nộp đơn thành công!"));
+            return ResponseEntity.ok(Map.of("message", Translator.toLocale("api.success.apply")));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
