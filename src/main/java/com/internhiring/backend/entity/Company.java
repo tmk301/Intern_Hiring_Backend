@@ -73,6 +73,9 @@ public class Company {
     @Column(name = "gallery_urls", columnDefinition = "TEXT")
     private String galleryUrls;
 
+    @Column(name = "map_url", columnDefinition = "TEXT")
+    private String mapUrl;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private LocalDateTime createdAt;

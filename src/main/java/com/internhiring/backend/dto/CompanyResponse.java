@@ -19,6 +19,7 @@ public record CompanyResponse(
         String companyIntro,
         String addresses,
         String galleryUrls,
+        String mapUrl,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }

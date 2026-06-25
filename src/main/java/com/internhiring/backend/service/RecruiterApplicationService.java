@@ -62,7 +62,8 @@ public class RecruiterApplicationService {
             "companyWebsite",
             "companyIntro",
             "addresses",
-            "galleryUrls"
+            "galleryUrls",
+            "mapUrl"
     );
 
     private static final Set<String> REQUIRED_COMPANY_PROFILE_FIELDS = Set.of(
@@ -316,6 +317,7 @@ public class RecruiterApplicationService {
         company.setCompanyIntro(blankToNull(formData.get("companyIntro")));
         company.setAddresses(requiredValue(formData, "addresses"));
         company.setGalleryUrls(blankToNull(formData.get("galleryUrls")));
+        company.setMapUrl(blankToNull(formData.get("mapUrl")));
 
         companyRepository.save(company);
     }
@@ -369,6 +371,7 @@ public class RecruiterApplicationService {
                 company.getCompanyIntro(),
                 company.getAddresses(),
                 company.getGalleryUrls(),
+                company.getMapUrl(),
                 company.getCreatedAt(),
                 company.getUpdatedAt());
     }
