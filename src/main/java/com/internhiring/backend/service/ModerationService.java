@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.internhiring.backend.util.Translator;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -63,8 +64,9 @@ public class ModerationService {
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
-        notifyRecruiter(savedJob, "JD da duoc duyet",
-                "Tin tuyen dung \"" + savedJob.getTitle() + "\" da duoc duyet va hien thi voi ung vien.",
+        notifyRecruiter(savedJob, 
+                Translator.toLocale("notification.job_moderation_approved.title"),
+                Translator.toLocale("notification.job_moderation_approved.desc", new Object[]{savedJob.getTitle()}),
                 "JOB_APPROVED");
 
         Long recruiterId = savedJob.getRecruiter().getId();
@@ -96,8 +98,9 @@ public class ModerationService {
         job.setUpdatedAt(LocalDateTime.now());
 
         Job savedJob = jobRepository.save(job);
-        notifyRecruiter(savedJob, "JD da bi tu choi",
-                "Tin tuyen dung \"" + savedJob.getTitle() + "\" chua duoc duyet. Vui long kiem tra va chinh sua noi dung.",
+        notifyRecruiter(savedJob, 
+                Translator.toLocale("notification.job_moderation_rejected.title"),
+                Translator.toLocale("notification.job_moderation_rejected.desc", new Object[]{savedJob.getTitle()}),
                 "JOB_REJECTED");
         return toModeratorJobResponse(savedJob);
     }
