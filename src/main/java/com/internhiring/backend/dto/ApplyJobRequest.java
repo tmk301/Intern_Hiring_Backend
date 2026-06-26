@@ -6,7 +6,7 @@ import lombok.Data;
 @Data
 public class ApplyJobRequest {
 
-    @NotBlank(message = "ID của CV không được để trống")
+    @NotBlank(message = "{cv.id.not_blank}")
     private String cvId;
 
 }
