@@ -14,6 +14,8 @@ public record ModeratorJobResponse(
         String mode,
         String type,
         String experience,
+        Double latitude,
+        Double longitude,
         String status,
         boolean hidden,
         Long recruiterId,

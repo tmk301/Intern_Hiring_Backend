@@ -72,6 +72,14 @@ public class JobService {
     }
 
     @Transactional
+    public JobResponse updateCoordinates(Long id, Double latitude, Double longitude) {
+        Job job = findJob(id);
+        job.setLatitude(latitude);
+        job.setLongitude(longitude);
+        return toPublicResponse(jobRepository.save(job));
+    }
+
+    @Transactional
     public List<JobResponse> getAvailableJobs() {
         hideExpiredJobs();
         List<Job> jobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus.APPROVED);
@@ -157,6 +165,8 @@ public class JobService {
                 job.getCurrency(),
                 job.getMode(),
                 job.getExperience(),
+                job.getLatitude(),
+                job.getLongitude(),
                 job.getApplicationDeadline(),
                 job.getStatus(),
                 job.isHidden(),
@@ -181,6 +191,8 @@ public class JobService {
                 job.getMode(),
                 job.getExperience(),
                 job.getDescription(),
+                job.getLatitude(),
+                job.getLongitude(),
                 job.getApplicationDeadline(),
                 job.getStatus(),
                 job.isHidden(),

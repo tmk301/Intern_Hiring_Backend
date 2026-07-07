@@ -68,6 +68,12 @@ public class Job {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
     @Column(name = "application_deadline")
     private LocalDate applicationDeadline;
 

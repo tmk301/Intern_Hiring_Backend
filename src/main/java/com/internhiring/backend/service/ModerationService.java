@@ -149,6 +149,8 @@ public class ModerationService {
                 job.getMode(),
                 job.getType(),
                 job.getExperience(),
+                job.getLatitude(),
+                job.getLongitude(),
                 job.getStatus() != null ? job.getStatus().name() : null,
                 job.isHidden(),
                 recruiter != null ? recruiter.getId() : null,

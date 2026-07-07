@@ -18,6 +18,8 @@ public record AdminJobResponse(
         String currency,
         String mode,
         String experience,
+        Double latitude,
+        Double longitude,
         LocalDate applicationDeadline,
         JobStatus status,
         boolean hidden,

@@ -17,6 +17,8 @@ public record JobResponse(
         String mode,
         String experience,
         String description,
+        Double latitude,
+        Double longitude,
         LocalDate applicationDeadline,
         JobStatus status,
         boolean hidden,
