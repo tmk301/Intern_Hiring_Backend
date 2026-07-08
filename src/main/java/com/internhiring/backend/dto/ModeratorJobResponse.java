@@ -23,5 +23,6 @@ public record ModeratorJobResponse(
         String employerName,
         String employerEmail,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        LocalDateTime deletedAt
 ){}

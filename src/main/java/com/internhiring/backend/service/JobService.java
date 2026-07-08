@@ -106,6 +106,11 @@ public class JobService {
         return toPublicResponse(updatedJob);
     }
 
+    @Transactional(readOnly = true)
+    public JobResponse getManagedJobDetail(Long id) {
+        return toPublicResponse(findJob(id));
+    }
+
 
     private void hideExpiredJobs() {
         List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());

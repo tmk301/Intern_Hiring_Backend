@@ -30,7 +30,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        if (isPublicRequest(request)) {
+        if (isPublicRequest(request) && parseJwt(request) == null) {
             filterChain.doFilter(request, response);
             return;
         }

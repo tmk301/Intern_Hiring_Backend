@@ -38,7 +38,7 @@ public class ModerationService {
     @Transactional(readOnly = true)
     public List<ModeratorJobResponse> getAllJobs() {
         return jobRepository
-                .findByDeletedAtIsNullOrderByCreatedAtDesc()
+                .findAllByOrderByCreatedAtDesc()
                 .stream()
                 .map(this::toModeratorJobResponse)
                 .toList();
@@ -121,6 +121,23 @@ public class ModerationService {
         return toModeratorJobResponse(jobRepository.save(job));
     }
 
+    @Transactional
+    public ModeratorJobResponse restoreJob(Long jobId) {
+        Job job = findJob(jobId);
+        job.setDeletedAt(null);
+        job.setUpdatedAt(LocalDateTime.now());
+        return toModeratorJobResponse(jobRepository.save(job));
+    }
+
+    @Transactional
+    public void deleteJobPermanently(Long jobId) {
+        Job job = findJob(jobId);
+        if (job.getDeletedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trash job before permanent delete");
+        }
+        jobRepository.delete(job);
+    }
+
     private void notifyRecruiter(Job job, String title, String message, String type) {
         User recruiter = job.getRecruiter();
         if (recruiter != null) {
@@ -130,6 +147,13 @@ public class ModerationService {
 
     private Job findActiveJob(Long jobId) {
         return jobRepository.findByIdAndDeletedAtIsNull(jobId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Khong tim thay JD"));
+    }
+
+    private Job findJob(Long jobId) {
+        return jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Khong tim thay JD"));
@@ -158,7 +182,8 @@ public class ModerationService {
                 job.getEmployerName(),
                 job.getEmployerEmail(),
                 job.getCreatedAt(),
-                job.getUpdatedAt()
+                job.getUpdatedAt(),
+                job.getDeletedAt()
         );
     }
 

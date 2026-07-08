@@ -127,7 +127,6 @@ public class RecruiterJobService {
     public RecruiterJobResponse updateHidden(User recruiter, Long id, boolean hidden) {
         Job job = findOwnJob(recruiter, id);
         job.setHidden(hidden);
-        job.setDeletedAt(null);
         return RecruiterJobResponse.from(jobRepository.save(job));
     }
 

@@ -38,6 +38,12 @@ public class JobController {
         return jobService.getJobDetail(id);
     }
 
+    @GetMapping("/{id}/management")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public JobResponse getManagedJobDetail(@PathVariable Long id) {
+        return jobService.getManagedJobDetail(id);
+    }
+
     @PutMapping("/{id}/coordinates")
     @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     public JobResponse updateCoordinates(

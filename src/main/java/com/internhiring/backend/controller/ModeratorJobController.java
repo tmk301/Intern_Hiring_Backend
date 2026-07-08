@@ -8,11 +8,14 @@ import com.internhiring.backend.service.ModerationService;
 import lombok.RequiredArgsConstructor;
 import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -89,5 +92,29 @@ public class ModeratorJobController {
                 "Moved job to trash " + response.title(),
                 Map.of("title", response.title()));
         return response;
+    }
+
+    @PatchMapping("/{jobId}/restore")
+    public ModeratorJobResponse restoreJob(@PathVariable Long jobId) {
+        ModeratorJobResponse response = jobModerationService.restoreJob(jobId);
+        auditLogService.record(
+                AuditAction.ADMIN_JOB_RESTORED,
+                AuditTargetType.JOB,
+                jobId,
+                "Restored job " + response.title(),
+                Map.of("title", response.title()));
+        return response;
+    }
+
+    @DeleteMapping("/{jobId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteJobPermanently(@PathVariable Long jobId) {
+        jobModerationService.deleteJobPermanently(jobId);
+        auditLogService.record(
+                AuditAction.ADMIN_JOB_DELETED,
+                AuditTargetType.JOB,
+                jobId,
+                "Permanently deleted job " + jobId,
+                Map.of("jobId", String.valueOf(jobId)));
     }
 }
