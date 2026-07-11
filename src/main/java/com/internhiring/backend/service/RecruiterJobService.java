@@ -45,7 +45,7 @@ public class RecruiterJobService {
     @Transactional
     public List<RecruiterJobResponse> listJobs(User recruiter) {
         hideExpiredJobs();
-        return jobRepository.findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(recruiter.getId())
+        return jobRepository.findByRecruiterIdOrderByCreatedAtDesc(recruiter.getId())
                 .stream()
                 .map(RecruiterJobResponse::from)
                 .toList();

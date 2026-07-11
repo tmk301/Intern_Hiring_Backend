@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     Optional<Job> findByIdAndDeletedAtIsNull(Long id);
 
     List<Job> findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long recruiterId);
+
+    List<Job> findByRecruiterIdOrderByCreatedAtDesc(Long recruiterId);
 
     Page<Job> findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long recruiterId, Pageable pageable);
 
@@ -49,6 +52,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     List<Job> findFeaturedJobs(@Param("status") JobStatus status, @Param("minViews") long minViews, @Param("minFavorites") long minFavorites);
 
     List<Job> findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate date);
+
+    List<Job> findByDeletedAtBefore(LocalDateTime cutoff);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Job j set j.viewCount = j.viewCount + 1 where j.id = :id")
