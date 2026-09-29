@@ -52,6 +52,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/jobs/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/companies").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/companies/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/subscription-plans/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
                     .requestMatchers("/api/moderator/**").hasAnyRole("MODERATOR", "ADMIN")
                     .anyRequest().authenticated()

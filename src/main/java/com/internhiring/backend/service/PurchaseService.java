@@ -1,0 +1,164 @@
+package com.internhiring.backend.service;
+
+import com.internhiring.backend.dto.CreateOrderRequest;
+import com.internhiring.backend.dto.OrderResponse;
+import com.internhiring.backend.dto.SimulatePaymentRequest;
+import com.internhiring.backend.dto.UserSubscriptionResponse;
+import com.internhiring.backend.entity.Order;
+import com.internhiring.backend.entity.OrderStatus;
+import com.internhiring.backend.entity.Role;
+import com.internhiring.backend.entity.SubscriptionPlan;
+import com.internhiring.backend.entity.SubscriptionStatus;
+import com.internhiring.backend.entity.User;
+import com.internhiring.backend.entity.UserSubscription;
+import com.internhiring.backend.repository.OrderRepository;
+import com.internhiring.backend.repository.UserRepository;
+import com.internhiring.backend.repository.UserSubscriptionRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PurchaseService {
+
+    private final OrderRepository orderRepository;
+    private final UserSubscriptionRepository userSubscriptionRepository;
+    private final SubscriptionPlanService subscriptionPlanService;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public OrderResponse createOrder(User user, CreateOrderRequest request) {
+        SubscriptionPlan plan = subscriptionPlanService.getPlanById(request.getPlanId());
+        if (!plan.isActive()) {
+            throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
+        }
+
+        String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+
+        Order order = Order.builder()
+                .orderCode(orderCode)
+                .user(user)
+                .plan(plan)
+                .amount(plan.getPrice())
+                .currency("VND")
+                .status(OrderStatus.PENDING)
+                .paymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : "MOCK_SANDBOX")
+                .note("Đăng ký gói " + plan.getName())
+                .build();
+
+        Order saved = orderRepository.save(order);
+        log.info("Created order {} for user {}", saved.getOrderCode(), user.getEmail());
+        return mapToOrderResponse(saved);
+    }
+
+    @Transactional
+    public OrderResponse simulatePayment(User currentUser, SimulatePaymentRequest request) {
+        Order order = orderRepository.findByOrderCode(request.getOrderCode())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng với mã: " + request.getOrderCode()));
+
+        // Verify ownership
+        if (!order.getUser().getId().equals(currentUser.getId()) && currentUser.getRole() != Role.ADMIN) {
+            throw new org.springframework.security.access.AccessDeniedException("Bạn không có quyền thao tác trên đơn hàng này");
+        }
+
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return mapToOrderResponse(order);
+        }
+
+        if (!request.isSuccess()) {
+            order.setStatus(OrderStatus.FAILED);
+            order.setCompletedAt(LocalDateTime.now());
+            Order updated = orderRepository.save(order);
+            log.info("Order {} marked as FAILED via simulation", order.getOrderCode());
+            return mapToOrderResponse(updated);
+        }
+
+        // Handle success
+        order.setStatus(OrderStatus.COMPLETED);
+        order.setCompletedAt(LocalDateTime.now());
+        order.setTransactionId("SIM-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase());
+        Order completedOrder = orderRepository.save(order);
+
+        // Fulfill subscription
+        User user = order.getUser();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime startDate = now;
+        if (user.isMember() && user.getMemberExpireAt() != null && user.getMemberExpireAt().isAfter(now)) {
+            startDate = user.getMemberExpireAt();
+        }
+        LocalDateTime endDate = startDate.plusDays(order.getPlan().getDurationDays());
+
+        UserSubscription subscription = UserSubscription.builder()
+                .user(user)
+                .plan(order.getPlan())
+                .order(completedOrder)
+                .startDate(startDate)
+                .endDate(endDate)
+                .status(SubscriptionStatus.ACTIVE)
+                .autoRenew(false)
+                .build();
+        userSubscriptionRepository.save(subscription);
+
+        // Update User member flag
+        user.setMember(true);
+        user.setMemberExpireAt(endDate);
+        userRepository.save(user);
+
+        log.info("Fitted subscription for user {}. Member active until {}", user.getEmail(), endDate);
+        return mapToOrderResponse(completedOrder);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getUserOrders(User user) {
+        return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
+                .map(this::mapToOrderResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public UserSubscriptionResponse getCurrentSubscription(User user) {
+        return userSubscriptionRepository.findTopByUserIdAndStatusOrderByEndDateDesc(user.getId(), SubscriptionStatus.ACTIVE)
+                .map(sub -> UserSubscriptionResponse.builder()
+                        .id(sub.getId())
+                        .planCode(sub.getPlan().getCode())
+                        .planName(sub.getPlan().getName())
+                        .billingCycle(sub.getPlan().getBillingCycle().name())
+                        .startDate(sub.getStartDate())
+                        .endDate(sub.getEndDate())
+                        .status(sub.getStatus())
+                        .active(sub.getStatus() == SubscriptionStatus.ACTIVE && sub.getEndDate().isAfter(LocalDateTime.now()))
+                        .build())
+                .orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getAllOrders() {
+        return orderRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::mapToOrderResponse)
+                .collect(Collectors.toList());
+    }
+
+    public OrderResponse mapToOrderResponse(Order order) {
+        return OrderResponse.builder()
+                .id(order.getId())
+                .orderCode(order.getOrderCode())
+                .planId(order.getPlan() != null ? order.getPlan().getId() : null)
+                .planName(order.getPlan() != null ? order.getPlan().getName() : null)
+                .amount(order.getAmount())
+                .currency(order.getCurrency())
+                .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .transactionId(order.getTransactionId())
+                .createdAt(order.getCreatedAt())
+                .completedAt(order.getCompletedAt())
+                .build();
+    }
+}

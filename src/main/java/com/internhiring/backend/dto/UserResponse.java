@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.internhiring.backend.entity.Gender;
 import com.internhiring.backend.entity.Role;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -28,6 +29,11 @@ public class UserResponse {
     private boolean emailNotificationsEnabled;
     private Role role;
     private boolean restricted;
+
+    @JsonProperty("isMember")
+    private boolean isMember;
+
+    private LocalDateTime memberExpireAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

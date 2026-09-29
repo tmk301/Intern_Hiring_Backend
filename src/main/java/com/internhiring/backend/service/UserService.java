@@ -102,6 +102,8 @@ public class UserService {
                 user.isEmailNotificationsEnabled(),
                 user.getRole(),
                 user.isRestricted(),
+                user.isMember(),
+                user.getMemberExpireAt(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());
     }

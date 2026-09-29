@@ -93,4 +93,10 @@ public class User {
 
     @Column(name = "is_trusted")
     private boolean isTrusted = false;
+
+    @Column(name = "is_member", nullable = false, columnDefinition = "boolean default false")
+    private boolean isMember = false;
+
+    @Column(name = "member_expire_at")
+    private LocalDateTime memberExpireAt;
 }
