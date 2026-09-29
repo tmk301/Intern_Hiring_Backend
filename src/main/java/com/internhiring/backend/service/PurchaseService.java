@@ -42,21 +42,29 @@ public class PurchaseService {
             throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
         }
 
-        // Reuse existing PENDING order if user already has one (Deduplication)
+        // Reuse existing PENDING order if user already has one and not expired (within 15 minutes)
         Optional<Order> existingPending = orderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 user.getId(), OrderStatus.PENDING);
         if (existingPending.isPresent()) {
             Order order = existingPending.get();
-            order.setPlan(plan);
-            order.setAmount(plan.getPrice());
-            order.setCurrency("VND");
-            if (request.getPaymentMethod() != null) {
-                order.setPaymentMethod(request.getPaymentMethod());
+            LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+            if (order.getCreatedAt() != null && order.getCreatedAt().isBefore(threshold)) {
+                order.setStatus(OrderStatus.EXPIRED);
+                order.setCompletedAt(LocalDateTime.now());
+                orderRepository.save(order);
+                log.info("Order {} expired (created > 15m ago), creating a fresh one", order.getOrderCode());
+            } else {
+                order.setPlan(plan);
+                order.setAmount(plan.getPrice());
+                order.setCurrency("VND");
+                if (request.getPaymentMethod() != null) {
+                    order.setPaymentMethod(request.getPaymentMethod());
+                }
+                order.setNote("Đăng ký gói " + plan.getName());
+                Order updated = orderRepository.save(order);
+                log.info("Reusing active pending order {} for user {}", updated.getOrderCode(), user.getEmail());
+                return mapToOrderResponse(updated);
             }
-            order.setNote("Đăng ký gói " + plan.getName());
-            Order updated = orderRepository.save(order);
-            log.info("Reusing existing pending order {} for user {}", updated.getOrderCode(), user.getEmail());
-            return mapToOrderResponse(updated);
         }
 
         String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
@@ -165,9 +173,20 @@ public class PurchaseService {
         return mapToOrderResponse(order);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<OrderResponse> getUserOrders(User user) {
-        return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+        List<Order> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+
+        for (Order order : orders) {
+            if (order.getStatus() == OrderStatus.PENDING && order.getCreatedAt() != null && order.getCreatedAt().isBefore(threshold)) {
+                order.setStatus(OrderStatus.EXPIRED);
+                order.setCompletedAt(LocalDateTime.now());
+                orderRepository.save(order);
+            }
+        }
+
+        return orders.stream()
                 .map(this::mapToOrderResponse)
                 .collect(Collectors.toList());
     }

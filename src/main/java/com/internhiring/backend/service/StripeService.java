@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,19 +40,27 @@ public class StripeService {
             throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
         }
 
-        // Reuse existing PENDING order if user already has one (Deduplication)
+        // Reuse existing PENDING order if user already has one and not expired (within 15 minutes)
         Optional<Order> existingPending = orderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 user.getId(), OrderStatus.PENDING);
         Order order;
-        if (existingPending.isPresent()) {
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+        if (existingPending.isPresent() && existingPending.get().getCreatedAt() != null && !existingPending.get().getCreatedAt().isBefore(threshold)) {
             order = existingPending.get();
             order.setPlan(plan);
             order.setAmount(plan.getPrice());
             order.setCurrency("VND");
             order.setPaymentMethod("STRIPE");
             order.setNote("Đăng ký gói " + plan.getName() + " qua Stripe Checkout");
-            log.info("Reusing existing pending order {} for Stripe checkout", order.getOrderCode());
+            log.info("Reusing active pending order {} for Stripe checkout", order.getOrderCode());
         } else {
+            if (existingPending.isPresent() && existingPending.get().getCreatedAt() != null && existingPending.get().getCreatedAt().isBefore(threshold)) {
+                Order oldOrder = existingPending.get();
+                oldOrder.setStatus(OrderStatus.EXPIRED);
+                oldOrder.setCompletedAt(LocalDateTime.now());
+                orderRepository.save(oldOrder);
+                log.info("Expired old order {}, creating new Stripe order", oldOrder.getOrderCode());
+            }
             String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
             order = Order.builder()
                     .orderCode(orderCode)

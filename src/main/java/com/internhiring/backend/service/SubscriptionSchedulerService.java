@@ -21,6 +21,26 @@ public class SubscriptionSchedulerService {
 
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final UserRepository userRepository;
+    private final com.internhiring.backend.repository.OrderRepository orderRepository;
+
+    @Scheduled(fixedRate = 60000) // Every minute
+    @Transactional
+    public void expireOldPendingOrders() {
+        LocalDateTime expirationThreshold = LocalDateTime.now().minusMinutes(15);
+        java.util.List<com.internhiring.backend.entity.Order> oldPending = orderRepository.findAllByStatusAndCreatedAtBefore(
+                com.internhiring.backend.entity.OrderStatus.PENDING, expirationThreshold);
+
+        if (oldPending.isEmpty()) {
+            return;
+        }
+
+        log.info("Auto-expiring {} pending orders older than 15 minutes", oldPending.size());
+        for (com.internhiring.backend.entity.Order order : oldPending) {
+            order.setStatus(com.internhiring.backend.entity.OrderStatus.EXPIRED);
+            order.setCompletedAt(LocalDateTime.now());
+            orderRepository.save(order);
+        }
+    }
 
     @Scheduled(cron = "0 0 * * * *") // Every hour
     @Transactional
