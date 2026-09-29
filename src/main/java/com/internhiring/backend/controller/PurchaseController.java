@@ -81,6 +81,14 @@ public class PurchaseController {
         return ResponseEntity.ok(java.util.Map.of("received", true));
     }
 
+    @PostMapping("/{orderCode}/cancel")
+    public ResponseEntity<OrderResponse> cancelOrder(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @org.springframework.web.bind.annotation.PathVariable String orderCode) {
+        User user = getAuthenticatedUser(userDetails);
+        return ResponseEntity.ok(purchaseService.cancelOrder(user, orderCode));
+    }
+
     @GetMapping("/my-orders")
     public ResponseEntity<List<OrderResponse>> getMyOrders(
             @AuthenticationPrincipal UserDetails userDetails) {

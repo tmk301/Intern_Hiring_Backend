@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -39,6 +40,23 @@ public class PurchaseService {
         SubscriptionPlan plan = subscriptionPlanService.getPlanById(request.getPlanId());
         if (!plan.isActive()) {
             throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
+        }
+
+        // Reuse existing PENDING order if user already has one (Deduplication)
+        Optional<Order> existingPending = orderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                user.getId(), OrderStatus.PENDING);
+        if (existingPending.isPresent()) {
+            Order order = existingPending.get();
+            order.setPlan(plan);
+            order.setAmount(plan.getPrice());
+            order.setCurrency("VND");
+            if (request.getPaymentMethod() != null) {
+                order.setPaymentMethod(request.getPaymentMethod());
+            }
+            order.setNote("Đăng ký gói " + plan.getName());
+            Order updated = orderRepository.save(order);
+            log.info("Reusing existing pending order {} for user {}", updated.getOrderCode(), user.getEmail());
+            return mapToOrderResponse(updated);
         }
 
         String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
@@ -125,6 +143,26 @@ public class PurchaseService {
 
         log.info("Fitted subscription for user {}. Member active until {}", user.getEmail(), endDate);
         return mapToOrderResponse(completedOrder);
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(User user, String orderCode) {
+        Order order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderCode));
+
+        if (!order.getUser().getId().equals(user.getId()) && user.getRole() != Role.ADMIN) {
+            throw new org.springframework.security.access.AccessDeniedException("Bạn không có quyền hủy đơn hàng này");
+        }
+
+        if (order.getStatus() == OrderStatus.PENDING) {
+            order.setStatus(OrderStatus.CANCELLED);
+            order.setCompletedAt(LocalDateTime.now());
+            Order updated = orderRepository.save(order);
+            log.info("Order {} cancelled by user {}", orderCode, user.getEmail());
+            return mapToOrderResponse(updated);
+        }
+
+        return mapToOrderResponse(order);
     }
 
     @Transactional(readOnly = true)

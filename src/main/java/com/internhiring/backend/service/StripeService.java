@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -38,19 +39,33 @@ public class StripeService {
             throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
         }
 
-        String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-
-        Order order = Order.builder()
-                .orderCode(orderCode)
-                .user(user)
-                .plan(plan)
-                .amount(plan.getPrice())
-                .currency("VND")
-                .status(OrderStatus.PENDING)
-                .paymentMethod("STRIPE")
-                .note("Đăng ký gói " + plan.getName() + " qua Stripe Checkout")
-                .build();
+        // Reuse existing PENDING order if user already has one (Deduplication)
+        Optional<Order> existingPending = orderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                user.getId(), OrderStatus.PENDING);
+        Order order;
+        if (existingPending.isPresent()) {
+            order = existingPending.get();
+            order.setPlan(plan);
+            order.setAmount(plan.getPrice());
+            order.setCurrency("VND");
+            order.setPaymentMethod("STRIPE");
+            order.setNote("Đăng ký gói " + plan.getName() + " qua Stripe Checkout");
+            log.info("Reusing existing pending order {} for Stripe checkout", order.getOrderCode());
+        } else {
+            String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            order = Order.builder()
+                    .orderCode(orderCode)
+                    .user(user)
+                    .plan(plan)
+                    .amount(plan.getPrice())
+                    .currency("VND")
+                    .status(OrderStatus.PENDING)
+                    .paymentMethod("STRIPE")
+                    .note("Đăng ký gói " + plan.getName() + " qua Stripe Checkout")
+                    .build();
+        }
         Order savedOrder = orderRepository.save(order);
+        String orderCode = savedOrder.getOrderCode();
 
         String successUrl = (request.getSuccessUrl() != null && !request.getSuccessUrl().isBlank())
                 ? (request.getSuccessUrl() + (request.getSuccessUrl().contains("?") ? "&" : "?") + "session_id={CHECKOUT_SESSION_ID}&order_code=" + orderCode)
