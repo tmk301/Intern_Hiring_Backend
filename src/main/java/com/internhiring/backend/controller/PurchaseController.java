@@ -29,6 +29,7 @@ public class PurchaseController {
 
     private final PurchaseService purchaseService;
     private final UserService userService;
+    private final com.internhiring.backend.service.StripeService stripeService;
 
     private User getAuthenticatedUser(UserDetails userDetails) {
         return userService.getUserByEmail(userDetails.getUsername())
@@ -49,6 +50,35 @@ public class PurchaseController {
             @Valid @RequestBody SimulatePaymentRequest request) {
         User user = getAuthenticatedUser(userDetails);
         return ResponseEntity.ok(purchaseService.simulatePayment(user, request));
+    }
+
+    @GetMapping("/stripe/config")
+    public ResponseEntity<java.util.Map<String, String>> getStripeConfig() {
+        return ResponseEntity.ok(java.util.Map.of("publishableKey", stripeService.getPublicKey()));
+    }
+
+    @PostMapping("/stripe/create-checkout-session")
+    public ResponseEntity<com.internhiring.backend.dto.StripeSessionResponse> createStripeCheckoutSession(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody com.internhiring.backend.dto.CreateStripeSessionRequest request) throws com.stripe.exception.StripeException {
+        User user = getAuthenticatedUser(userDetails);
+        return ResponseEntity.ok(stripeService.createCheckoutSession(user, request));
+    }
+
+    @PostMapping("/stripe/verify-session")
+    public ResponseEntity<OrderResponse> verifyStripeSession(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody com.internhiring.backend.dto.VerifyStripeSessionRequest request) throws com.stripe.exception.StripeException {
+        User user = getAuthenticatedUser(userDetails);
+        return ResponseEntity.ok(stripeService.verifySession(user, request.getSessionId()));
+    }
+
+    @PostMapping("/stripe/webhook")
+    public ResponseEntity<java.util.Map<String, Boolean>> handleStripeWebhook(
+            @RequestBody String payload,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Stripe-Signature", required = false) String sigHeader) {
+        stripeService.processWebhook(payload, sigHeader);
+        return ResponseEntity.ok(java.util.Map.of("received", true));
     }
 
     @GetMapping("/my-orders")

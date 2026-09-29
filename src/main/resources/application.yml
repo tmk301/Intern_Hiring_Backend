@@ -65,6 +65,12 @@ email:
     api-key: ${RESEND_API_KEY:}
     from: ${EMAIL_FROM:InternHiring <onboarding@resend.dev>}
 
+stripe:
+  public-key: ${STRIPE_PUBLIC_KEY:}
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  currency: ${STRIPE_CURRENCY:vnd}
+
 ---
 spring:
   config:

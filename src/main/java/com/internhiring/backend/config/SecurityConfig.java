@@ -53,6 +53,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/companies").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/companies/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/subscription-plans/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/purchases/stripe/config").permitAll()
+                    .requestMatchers("/api/purchases/stripe/webhook").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
                     .requestMatchers("/api/moderator/**").hasAnyRole("MODERATOR", "ADMIN")
                     .anyRequest().authenticated()

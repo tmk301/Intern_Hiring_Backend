@@ -82,9 +82,20 @@ public class PurchaseService {
         }
 
         // Handle success
+        return fulfillOrder(order, "SIM-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase());
+    }
+
+    @Transactional
+    public OrderResponse fulfillOrder(Order order, String transactionId) {
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            return mapToOrderResponse(order);
+        }
+
         order.setStatus(OrderStatus.COMPLETED);
         order.setCompletedAt(LocalDateTime.now());
-        order.setTransactionId("SIM-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase());
+        if (transactionId != null && !transactionId.isBlank()) {
+            order.setTransactionId(transactionId);
+        }
         Order completedOrder = orderRepository.save(order);
 
         // Fulfill subscription

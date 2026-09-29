@@ -88,7 +88,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return true;
         }
 
-        if (path.startsWith("/api/auth/") || "/api/health".equals(path)) {
+        if (path.startsWith("/api/auth/") || "/api/health".equals(path) || "/api/purchases/stripe/webhook".equals(path)) {
             return true;
         }
 
@@ -101,6 +101,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/jobs/")
                 || "/api/companies".equals(path)
                 || path.startsWith("/api/companies/")
+                || "/api/subscription-plans".equals(path)
+                || path.startsWith("/api/subscription-plans/")
+                || "/api/purchases/stripe/config".equals(path)
                 || "/api/recruiter/form-fields".equals(path)
                 || path.startsWith("/api/categories/");
     }
