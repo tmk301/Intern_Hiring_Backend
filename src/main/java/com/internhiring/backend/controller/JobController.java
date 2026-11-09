@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/jobs")
@@ -31,6 +32,11 @@ public class JobController {
     @GetMapping("/featured")
     public List<JobResponse> getFeaturedJobs() {
         return jobService.getFeaturedJobs();
+    }
+
+    @GetMapping("/stats")
+    public List<Map<String, Object>> getJobStatisticsByStatus() {
+        return jobService.getJobStatisticsByStatus();
     }
 
     @GetMapping("/{id}")

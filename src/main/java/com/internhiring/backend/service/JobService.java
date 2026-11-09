@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -24,11 +26,28 @@ public class JobService {
     private final JobRepository jobRepository;
     private final UserRepository userRepository;
 
+    @Transactional(readOnly = true)
     public List<AdminJobResponse> getJobs(boolean includeTrash) {
         List<Job> jobs = includeTrash
                 ? jobRepository.findAllByOrderByCreatedAtDesc()
                 : jobRepository.findByDeletedAtIsNullOrderByCreatedAtDesc();
         return jobs.stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getJobStatisticsByStatus() {
+        return jobRepository.summarizeJobsByStatus().stream()
+                .map(row -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("status", row[0] == null ? null : row[0].toString());
+                    item.put("jobCount", ((Number) row[1]).longValue());
+                    item.put("totalViews", ((Number) row[2]).longValue());
+                    item.put("totalFavorites", ((Number) row[3]).longValue());
+                    item.put("avgViews", ((Number) row[4]).doubleValue());
+                    item.put("maxViews", ((Number) row[5]).longValue());
+                    return item;
+                })
+                .toList();
     }
 
     @Transactional
@@ -110,7 +129,6 @@ public class JobService {
     public JobResponse getManagedJobDetail(Long id) {
         return toPublicResponse(findJob(id));
     }
-
 
     private void hideExpiredJobs() {
         List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());

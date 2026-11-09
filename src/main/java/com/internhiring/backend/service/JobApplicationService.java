@@ -1,24 +1,25 @@
 package com.internhiring.backend.service;
 
 import com.internhiring.backend.dto.ApplyJobRequest;
-import com.internhiring.backend.entity.JobApplication;
-import com.internhiring.backend.entity.User;
-import com.internhiring.backend.repository.JobApplicationRepository;
-import com.internhiring.backend.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.internhiring.backend.dto.CandidateApplicationResponse;
 import com.internhiring.backend.entity.CvItem;
 import com.internhiring.backend.entity.Job;
-import com.internhiring.backend.repository.JobRepository;
+import com.internhiring.backend.entity.JobApplication;
 import com.internhiring.backend.entity.JobApplicationStatus;
 import com.internhiring.backend.entity.JobStatus;
-import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.entity.User;
+import com.internhiring.backend.repository.JobApplicationRepository;
+import com.internhiring.backend.repository.JobRepository;
+import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.util.Translator;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
- 
 
 @Service
 @RequiredArgsConstructor
@@ -30,8 +31,11 @@ public class JobApplicationService {
     private final NotificationService notificationService;
     private final EmailService emailService;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void applyForJob(Long jobId, Long applicantId, ApplyJobRequest request) {
+
+        Job job = jobRepository.findByIdAndDeletedAtIsNullForUpdate(jobId)
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.job_not_found")));
 
         if (applicationRepository.existsByJobIdAndApplicantId(jobId, applicantId)) {
             throw new RuntimeException(Translator.toLocale("error.already_applied"));
@@ -43,9 +47,6 @@ public class JobApplicationService {
         if (user.getCvList() == null || user.getCvList().isEmpty()) {
             throw new RuntimeException(Translator.toLocale("error.no_cv"));
         }
-
-        Job job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.job_not_found")));
 
         if (job.getDeletedAt() != null || job.isHidden() || job.getStatus() != JobStatus.APPROVED) {
             throw new RuntimeException(Translator.toLocale("error.job_closed"));
@@ -82,28 +83,25 @@ public class JobApplicationService {
             emailService.sendEmail(user.getEmail(), candidateSubject, candidateBody);
         }
 
-        Long recruiterId = job.getRecruiter().getId();
-        if (recruiterId != null) {
-            User recruiter = userRepository.findById(recruiterId).orElse(null);
-            if (recruiter != null) {
-                notificationService.sendNotification(
+        User recruiter = job.getRecruiter();
+        if (recruiter != null) {
+            notificationService.sendNotification(
                     recruiter,
                     application,
                     Translator.toLocale("notification.new_candidate.title"),
                     Translator.toLocale("notification.new_candidate.desc", new Object[]{user.getFirstName(), job.getTitle()}),
                     "NEW_APPLICATION"
-                );
+            );
 
-                // Send email to recruiter
-                if (recruiter.getEmail() != null) {
-                    String recruiterSubject = Translator.toLocale("email.subject.new_candidate", new Object[]{job.getTitle()});
-                    String recruiterBody = buildNewApplicationEmail(
-                            recruiter.getFirstName() + " " + recruiter.getLastName(),
-                            user.getFirstName() + " " + user.getLastName(),
-                            job.getTitle()
-                    );
-                    emailService.sendEmail(recruiter.getEmail(), recruiterSubject, recruiterBody);
-                }
+            // Send email to recruiter
+            if (recruiter.getEmail() != null) {
+                String recruiterSubject = Translator.toLocale("email.subject.new_candidate", new Object[]{job.getTitle()});
+                String recruiterBody = buildNewApplicationEmail(
+                        recruiter.getFirstName() + " " + recruiter.getLastName(),
+                        user.getFirstName() + " " + user.getLastName(),
+                        job.getTitle()
+                );
+                emailService.sendEmail(recruiter.getEmail(), recruiterSubject, recruiterBody);
             }
         }
     }
@@ -136,6 +134,7 @@ public class JobApplicationService {
                 "</div>";
     }
 
+    @Transactional(readOnly = true)
     public List<CandidateApplicationResponse> getMyApplications(Long applicantId, String status) {
         List<JobApplication> applications;
 

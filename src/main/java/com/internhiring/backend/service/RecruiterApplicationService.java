@@ -1,42 +1,42 @@
 package com.internhiring.backend.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.internhiring.backend.dto.AddressCoordinateResponse;
+import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.dto.CompanyResponse;
 import com.internhiring.backend.dto.RecruiterApplicationRequest;
 import com.internhiring.backend.dto.RecruiterApplicationResponse;
 import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
-import com.internhiring.backend.dto.CompanyResponse;
 import com.internhiring.backend.entity.Company;
+import com.internhiring.backend.entity.Job;
+import com.internhiring.backend.entity.JobApplication;
+import com.internhiring.backend.entity.JobApplicationStatus;
 import com.internhiring.backend.entity.RecruiterApplication;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.CompanyRepository;
+import com.internhiring.backend.repository.JobApplicationRepository;
 import com.internhiring.backend.repository.RecruiterApplicationRepository;
 import com.internhiring.backend.repository.UserRepository;
+import com.internhiring.backend.util.Translator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.internhiring.backend.repository.JobApplicationRepository;
-import com.internhiring.backend.entity.Job;
-import com.internhiring.backend.entity.JobApplication;
-import com.internhiring.backend.dto.CandidateApplicationResponse;
-import com.internhiring.backend.entity.JobApplicationStatus;
-import com.internhiring.backend.dto.AddressCoordinateResponse;
-import com.internhiring.backend.util.Translator;
 
 import java.net.URI;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import java.util.ArrayList;
-import java.util.Collections;
 
 @Service
 @RequiredArgsConstructor
@@ -78,6 +78,7 @@ public class RecruiterApplicationService {
             "addresses"
     );
 
+    @Transactional(readOnly = true)
     public List<RecruiterApplicationResponse> getApplications(RecruiterApplicationStatus status) {
         List<RecruiterApplication> applications = status == null
                 ? repository.findAllByOrderByCreatedAtDesc()
@@ -85,12 +86,14 @@ public class RecruiterApplicationService {
         return applications.stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
     public RecruiterApplicationResponse getApplication(Long id) {
         RecruiterApplication application = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Recruiter application not found: " + id));
         return toResponse(application);
     }
 
+    @Transactional(readOnly = true)
     public Optional<RecruiterApplicationResponse> getPendingApplication(User applicant) {
         return repository.findFirstByApplicantIdAndStatusOrderByCreatedAtDesc(
                         applicant.getId(),
@@ -98,24 +101,28 @@ public class RecruiterApplicationService {
                 .map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
     public CompanyResponse getCompanyProfile(User recruiter) {
         Company company = companyRepository.findByRecruiterId(recruiter.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Company profile not found"));
         return toCompanyResponse(company);
     }
 
+    @Transactional(readOnly = true)
     public CompanyResponse getCompanyProfileByRecruiterId(Long recruiterId) {
         Company company = companyRepository.findByRecruiterId(recruiterId)
                 .orElseThrow(() -> new IllegalArgumentException("Company profile not found"));
         return toCompanyResponse(company);
     }
 
+    @Transactional(readOnly = true)
     public CompanyResponse getCompanyProfileById(Long companyId) {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Company profile not found: " + companyId));
         return toCompanyResponse(company);
     }
 
+    @Transactional(readOnly = true)
     public List<CompanyResponse> getApprovedCompanyProfiles() {
         return companyRepository.findAllByOrderByCreatedAtDesc().stream()
                 .map(this::toCompanyResponse)
@@ -138,9 +145,9 @@ public class RecruiterApplicationService {
         return toResponse(repository.save(application));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public RecruiterApplicationResponse review(Long id, User reviewer, RecruiterApplicationReviewRequest request) {
-        RecruiterApplication application = repository.findById(id)
+        RecruiterApplication application = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Recruiter application not found: " + id));
 
         if (application.getStatus() != RecruiterApplicationStatus.PENDING) {
@@ -230,10 +237,10 @@ public class RecruiterApplicationService {
             throw new IllegalArgumentException(Translator.toLocale("error.tax_code_registered"));
         }
 
-        boolean duplicate = repository.findAll().stream()
-                .filter(application -> !application.getApplicant().getId().equals(applicant.getId()))
-                .filter(application -> application.getStatus() == RecruiterApplicationStatus.PENDING
-                        || application.getStatus() == RecruiterApplicationStatus.APPROVED)
+        boolean duplicate = repository.findByApplicantIdNotAndStatusIn(
+                        applicant.getId(),
+                        List.of(RecruiterApplicationStatus.PENDING, RecruiterApplicationStatus.APPROVED))
+                .stream()
                 .map(application -> application.getFormData().get("taxCode"))
                 .anyMatch(existingTaxCode -> existingTaxCode != null && taxCode.equalsIgnoreCase(existingTaxCode));
 
@@ -247,9 +254,9 @@ public class RecruiterApplicationService {
         if (keyword == null || keyword.isBlank()) {
             return Collections.emptyList();
         }
-        
+
         String lowerKeyword = keyword.trim().toLowerCase();
-        
+
         List<Company> companies = companyRepository.findAll();
         List<AddressCoordinateResponse> result = new ArrayList<>();
 
@@ -261,7 +268,7 @@ public class RecruiterApplicationService {
 
             try {
                 List<Map<String, Object>> addressList = objectMapper.readValue(
-                        jsonAddresses, 
+                        jsonAddresses,
                         new TypeReference<List<Map<String, Object>>>() {}
                 );
 
@@ -269,16 +276,16 @@ public class RecruiterApplicationService {
                     String detail = (String) addr.get("detail");
                     String district = (String) addr.get("district");
                     String province = (String) addr.get("province");
-                    
+
                     String fullAddress = java.util.stream.Stream.of(detail, district, province)
                             .filter(s -> s != null && !s.isBlank())
                             .map(String::trim)
                             .collect(Collectors.joining(", "));
 
                     if (fullAddress.toLowerCase().contains(lowerKeyword)) {
-                        
+
                         double[] coordinates = callGeocodingAPI(fullAddress);
-                        
+
                         result.add(new AddressCoordinateResponse(
                                 company.getId(),
                                 company.getCompanyDisplayName(),
@@ -295,8 +302,9 @@ public class RecruiterApplicationService {
 
         return result;
     }
+
     private double[] callGeocodingAPI(String fullAddress) {
-        return new double[]{106.6980, 10.7724}; 
+        return new double[]{106.6980, 10.7724};
     }
 
     private void saveCompanyProfile(RecruiterApplication application, User recruiter) {
@@ -376,12 +384,10 @@ public class RecruiterApplicationService {
                 company.getUpdatedAt());
     }
 
-    // // Duyet CV
+    // Duyet CV
     // Lấy danh sách CV ứng tuyển của 1 Job
+    @Transactional(readOnly = true)
     public List<CandidateApplicationResponse> getApplicationsForJob(Long jobId, Long recruiterId) {
-
-        // String jobTitle = "Vị trí ID: " + jobId;
-
         List<JobApplication> applications = applicationRepository.findByJobId(jobId);
 
         return applications.stream()
@@ -415,9 +421,9 @@ public class RecruiterApplicationService {
         );
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateApplicationStatus(Long jobId, Long applicationId, String status, Long recruiterId) {
-        JobApplication application = applicationRepository.findById(applicationId)
+        JobApplication application = applicationRepository.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.application_not_found")));
 
         if (!application.getJob().getId().equals(jobId)) {
@@ -431,22 +437,22 @@ public class RecruiterApplicationService {
             throw new RuntimeException(Translator.toLocale("error.invalid_status", new Object[]{status}));
         }
 
-        application.setStatus(enumStatus); 
+        application.setStatus(enumStatus);
         applicationRepository.save(application);
 
-        String title = (enumStatus == JobApplicationStatus.ACCEPTED) 
-            ? Translator.toLocale("notification.application.approved.title") 
-            : Translator.toLocale("notification.application.rejected.title");
-        String message = (enumStatus == JobApplicationStatus.ACCEPTED) 
-            ? Translator.toLocale("notification.application.approved.desc") 
-            : Translator.toLocale("notification.application.rejected.desc");
-        
+        String title = (enumStatus == JobApplicationStatus.ACCEPTED)
+                ? Translator.toLocale("notification.application.approved.title")
+                : Translator.toLocale("notification.application.rejected.title");
+        String message = (enumStatus == JobApplicationStatus.ACCEPTED)
+                ? Translator.toLocale("notification.application.approved.desc")
+                : Translator.toLocale("notification.application.rejected.desc");
+
         notificationService.sendNotification(
-            application.getApplicant(),
-            application,
-            title, 
-            message, 
-            "APPLICATION_" + enumStatus.name()
+                application.getApplicant(),
+                application,
+                title,
+                message,
+                "APPLICATION_" + enumStatus.name()
         );
 
         User applicant = application.getApplicant();
@@ -457,17 +463,17 @@ public class RecruiterApplicationService {
                     application.getJob().getTitle(),
                     enumStatus
             );
-        emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
+            emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
         }
     }
 
     private String buildApplicationResultEmail(String name, String jobTitle, JobApplicationStatus status) {
         boolean isAccepted = (status == JobApplicationStatus.ACCEPTED);
         String statusColor = isAccepted ? "#22c55e" : "#ef4444";
-        String statusText = isAccepted 
-            ? Translator.toLocale("email.result.status.accepted") 
-            : Translator.toLocale("email.result.status.rejected");
-        
+        String statusText = isAccepted
+                ? Translator.toLocale("email.result.status.accepted")
+                : Translator.toLocale("email.result.status.rejected");
+
         return "<div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;'>" +
                 "  <h2 style='color: #0f172a;'>" + Translator.toLocale("email.common.greeting", new Object[]{name}) + "</h2>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
@@ -478,8 +484,8 @@ public class RecruiterApplicationService {
                 "    <h3 style='margin: 5px 0 0 0; color: " + statusColor + "; font-size: 18px;'>" + statusText + "</h3>" +
                 "  </div>" +
                 "  <p style='color: #334155; font-size: 15px; line-height: 1.6;'>" +
-                "    " + (isAccepted ? Translator.toLocale("email.result.body.accepted") 
-                                    : Translator.toLocale("email.result.body.rejected")) +
+                "    " + (isAccepted ? Translator.toLocale("email.result.body.accepted")
+                : Translator.toLocale("email.result.body.rejected")) +
                 "  </p>" +
                 "  <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 25px 0;'>" +
                 "  <p style='font-size: 12px; color: #94a3b8; text-align: center;'>" + Translator.toLocale("email.common.footer") + "</p>" +
