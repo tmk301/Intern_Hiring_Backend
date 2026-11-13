@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class PurchaseService {
+
+    private static final long ORDER_HOLD_MINUTES = 15;
 
     private final OrderRepository orderRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
@@ -47,7 +50,7 @@ public class PurchaseService {
                 user.getId(), OrderStatus.PENDING);
         if (existingPending.isPresent()) {
             Order order = existingPending.get();
-            LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+            LocalDateTime threshold = LocalDateTime.now().minusMinutes(ORDER_HOLD_MINUTES);
             if (order.getCreatedAt() != null && order.getCreatedAt().isBefore(threshold)) {
                 order.setStatus(OrderStatus.EXPIRED);
                 order.setCompletedAt(LocalDateTime.now());
@@ -175,7 +178,7 @@ public class PurchaseService {
 
     @Transactional
     public List<OrderResponse> getUserOrders(User user) {
-        LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(ORDER_HOLD_MINUTES);
         List<Order> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
 
         for (Order order : orders) {
@@ -226,6 +229,8 @@ public class PurchaseService {
                 .paymentMethod(order.getPaymentMethod())
                 .transactionId(order.getTransactionId())
                 .createdAt(order.getCreatedAt())
+                .expiresAt(order.getCreatedAt() == null ? null : order.getCreatedAt()
+                        .plusMinutes(ORDER_HOLD_MINUTES).atZone(ZoneId.systemDefault()).toInstant())
                 .completedAt(order.getCompletedAt())
                 .build();
     }

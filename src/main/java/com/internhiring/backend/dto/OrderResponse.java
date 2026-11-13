@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Data
 @Builder
@@ -23,5 +24,6 @@ public class OrderResponse {
     private String paymentMethod;
     private String transactionId;
     private LocalDateTime createdAt;
+    private Instant expiresAt;
     private LocalDateTime completedAt;
 }
