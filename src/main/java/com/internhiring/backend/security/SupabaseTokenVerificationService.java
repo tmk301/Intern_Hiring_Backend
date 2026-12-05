@@ -73,6 +73,8 @@ public class SupabaseTokenVerificationService {
         JsonNode userNode = objectMapper.readTree(response.getBody());
         String id = userNode.get("id").asText();
         String email = userNode.has("email") ? userNode.get("email").asText() : null;
+        JsonNode confirmedAt = userNode.get("email_confirmed_at");
+        boolean emailConfirmed = confirmedAt != null && !confirmedAt.isNull() && !confirmedAt.asText().isBlank();
 
         JsonNode userMetadata = userNode.get("user_metadata");
         String firstName = getMetadataValue(userMetadata, "first_name");
@@ -82,6 +84,7 @@ public class SupabaseTokenVerificationService {
         return Jwts.claims()
                 .subject(id)
                 .add("email", email)
+                .add("emailConfirmed", emailConfirmed)
                 .add("firstName", firstName)
                 .add("lastName", lastName)
                 .add("phoneNumber", phoneNumber)

@@ -17,6 +17,7 @@ import com.internhiring.backend.repository.JobChangeLogRepository;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,14 +66,7 @@ public class RecruiterJobService {
         job.setRecruiter(recruiter);
         applyRequest(job, recruiter, request);
 
-        boolean hasBlacklistedKeywords = containsBlacklistedKeywords(job.getTitle())
-                || containsBlacklistedKeywords(job.getDescription());
-
-        if (recruiter.isTrusted() == true && !hasBlacklistedKeywords) {
-            job.setStatus(JobStatus.APPROVED);
-        } else {
-            job.setStatus(JobStatus.PENDING);
-        }
+        job.setStatus(moderationStatus(recruiter, job));
 
         job.setHidden(false);
         job.setDeletedAt(null);
@@ -123,9 +117,19 @@ public class RecruiterJobService {
         return BLACKLIST_PATTERN.matcher(text).find();
     }
 
+    /** Trusted recruiters publish directly unless the content trips the blacklist; everyone else waits for review. */
+    private JobStatus moderationStatus(User recruiter, Job job) {
+        boolean hasBlacklistedKeywords = containsBlacklistedKeywords(job.getTitle())
+                || containsBlacklistedKeywords(job.getDescription());
+        return recruiter.isTrusted() && !hasBlacklistedKeywords ? JobStatus.APPROVED : JobStatus.PENDING;
+    }
+
     @Transactional
     public RecruiterJobResponse updateHidden(User recruiter, Long id, boolean hidden) {
         Job job = findOwnJob(recruiter, id);
+        if (!hidden && job.isHiddenByModerator()) {
+            throw new AccessDeniedException("Job was hidden by a moderator and cannot be unhidden");
+        }
         job.setHidden(hidden);
         return RecruiterJobResponse.from(jobRepository.save(job));
     }
@@ -142,6 +146,12 @@ public class RecruiterJobService {
         List<String> changedFields = changedFields(previousData, newData);
         if (!changedFields.isEmpty()) {
             saveChangeLog(job, recruiter, previousData, newData, changedFields);
+            // Edited content is re-moderated so an approved job cannot be swapped for unreviewed content.
+            JobStatus previousStatus = job.getStatus();
+            job.setStatus(moderationStatus(recruiter, job));
+            if (previousStatus != job.getStatus() && job.getStatus() == JobStatus.PENDING) {
+                notifyJobCreated(recruiter, job);
+            }
         }
 
         return RecruiterJobResponse.from(jobRepository.save(job));

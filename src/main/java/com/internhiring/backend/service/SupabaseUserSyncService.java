@@ -6,6 +6,7 @@ import com.internhiring.backend.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +57,7 @@ public class SupabaseUserSyncService {
                 })
                 .orElseGet(() -> {
                     return userRepository.findByEmail(email).map(existingUser -> {
+                        requireLinkable(existingUser, claims);
                         log.info("Linking existing user {} to Supabase ID {}", email, supabaseId);
                         existingUser.setSupabaseId(supabaseId);
                         if (existingUser.getFirstName() == null) existingUser.setFirstName(firstName);
@@ -74,5 +76,16 @@ public class SupabaseUserSyncService {
                         return userRepository.save(newUser);
                     });
                 });
+    }
+
+    /**
+     * Only an unlinked local account may be claimed, and only by a Supabase identity that has
+     * proven ownership of the email; otherwise anyone could take over an account by email.
+     */
+    private void requireLinkable(User existingUser, Claims claims) {
+        boolean emailConfirmed = Boolean.TRUE.equals(claims.get("emailConfirmed", Boolean.class));
+        if (existingUser.getSupabaseId() != null || !emailConfirmed) {
+            throw new AccessDeniedException("Cannot link this account to the current identity");
+        }
     }
 }

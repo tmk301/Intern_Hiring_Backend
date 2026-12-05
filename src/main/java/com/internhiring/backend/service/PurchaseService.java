@@ -122,7 +122,9 @@ public class PurchaseService {
     }
 
     @Transactional
-    public OrderResponse fulfillOrder(Order order, String transactionId) {
+    public OrderResponse fulfillOrder(Order unlockedOrder, String transactionId) {
+        Order order = orderRepository.findByIdForUpdate(unlockedOrder.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + unlockedOrder.getOrderCode()));
         if (order.getStatus() == OrderStatus.COMPLETED) {
             return mapToOrderResponse(order);
         }

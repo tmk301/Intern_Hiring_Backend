@@ -84,6 +84,10 @@ public class Job {
     @Column(name = "hidden", nullable = false, columnDefinition = "boolean default false")
     private boolean hidden = false;
 
+    /** Set when a moderator hides the job; recruiters may not unhide such jobs. */
+    @Column(name = "hidden_by_moderator", nullable = false, columnDefinition = "boolean default false")
+    private boolean hiddenByModerator = false;
+
     @Column(name = "view_count", nullable = false, columnDefinition = "bigint default 0")
     private long viewCount = 0;
 

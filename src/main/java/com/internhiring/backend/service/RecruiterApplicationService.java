@@ -433,10 +433,8 @@ public class RecruiterApplicationService {
             throw new RuntimeException(Translator.toLocale("error.application_mismatch"));
         }
 
-        JobApplicationStatus enumStatus;
-        try {
-            enumStatus = JobApplicationStatus.valueOf(status);
-        } catch (IllegalArgumentException e) {
+        JobApplicationStatus enumStatus = parseDecision(status);
+        if (application.getStatus() != JobApplicationStatus.PENDING) {
             throw new RuntimeException(Translator.toLocale("error.invalid_status", new Object[]{status}));
         }
 
@@ -468,6 +466,15 @@ public class RecruiterApplicationService {
             );
         emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
         }
+    }
+
+    /** Recruiters may only decide a pending application: ACCEPTED or REJECTED, case-insensitive. */
+    private JobApplicationStatus parseDecision(String status) {
+        String normalized = status == null ? "" : status.trim().toUpperCase();
+        if (!normalized.equals(JobApplicationStatus.ACCEPTED.name()) && !normalized.equals(JobApplicationStatus.REJECTED.name())) {
+            throw new RuntimeException(Translator.toLocale("error.invalid_status", new Object[]{status}));
+        }
+        return JobApplicationStatus.valueOf(normalized);
     }
 
     private String buildApplicationResultEmail(String name, String jobTitle, JobApplicationStatus status) {

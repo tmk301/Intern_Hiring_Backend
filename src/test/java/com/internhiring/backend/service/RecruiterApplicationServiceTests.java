@@ -29,6 +29,16 @@ class RecruiterApplicationServiceTests {
     }
 
     @Test
+    void cannotMoveApplicationBackToPending() {
+        when(jobRepository.findByIdAndRecruiterIdAndDeletedAtIsNull(10L, 2L))
+                .thenReturn(Optional.of(new com.internhiring.backend.entity.Job()));
+
+        assertThatThrownBy(() -> service.updateApplicationStatus(10L, 5L, "PENDING", 2L))
+                .isInstanceOf(RuntimeException.class);
+        verify(applicationRepository, never()).save(any());
+    }
+
+    @Test
     void cannotUpdateApplicationOfAnotherRecruitersJob() {
         when(jobRepository.findByIdAndRecruiterIdAndDeletedAtIsNull(10L, 2L)).thenReturn(Optional.empty());
 

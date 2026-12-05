@@ -41,17 +41,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 Claims claims = tokenVerificationService.verifyToken(jwt);
                 
                 String supabaseId = claims.getSubject(); // 'sub' claim
-                String email = claims.get("email", String.class);
-                
-                // Try to load user from local DB using supabase_id (uuid)
-                // Fallback to email if needed
-                UserDetails userDetails = null;
-                try {
-                    userDetails = userDetailsService.loadUserBySupabaseId(supabaseId);
-                } catch (Exception e) {
-                    log.warn("User with supabase_id {} not found locally, attempting email lookup", supabaseId);
-                    userDetails = userDetailsService.loadUserByUsername(email);
-                }
+
+                // Users are resolved by supabase_id only; unlinked accounts are linked via /auth/me,
+                // which checks email confirmation, so an email claim alone never grants access.
+                UserDetails userDetails = userDetailsService.loadUserBySupabaseId(supabaseId);
 
                 List<SimpleGrantedAuthority> authorities = userDetails.getAuthorities().stream()
                         .map(auth -> new SimpleGrantedAuthority(auth.getAuthority()))
@@ -64,7 +57,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                 authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-                if (userDetails instanceof AuthenticatedUser authUser && !authUser.isAccountNonLocked() && !authUser.isAdmin()) {
+                if (userDetails instanceof AuthenticatedUser authUser && !authUser.isAccountNonLocked()) {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType("application/json");
                     response.getWriter().write("{\"error\":\"Forbidden\",\"message\":\"Account is restricted\"}");

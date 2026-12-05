@@ -6,6 +6,7 @@ import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.JobApplicationRepository;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.internhiring.backend.entity.CvItem;
@@ -69,7 +70,12 @@ public class JobApplicationService {
         application.setAppliedCvUrl(verifiedCvUrl);
         application.setStatus(JobApplicationStatus.PENDING);
 
-        applicationRepository.save(application);
+        try {
+            // saveAndFlush surfaces the unique (job_id, applicant_id) violation from concurrent duplicate applies here.
+            applicationRepository.saveAndFlush(application);
+        } catch (DataIntegrityViolationException e) {
+            throw new RuntimeException(Translator.toLocale("error.already_applied"));
+        }
 
         // Send confirmation email to candidate
         if (user.getEmail() != null) {

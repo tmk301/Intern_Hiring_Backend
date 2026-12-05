@@ -109,6 +109,7 @@ public class ModerationService {
     public ModeratorJobResponse toggleJobHidden(Long jobId, boolean hidden) {
         Job job = findActiveJob(jobId);
         job.setHidden(hidden);
+        job.setHiddenByModerator(hidden);
         job.setUpdatedAt(LocalDateTime.now());
         return toModeratorJobResponse(jobRepository.save(job));
     }

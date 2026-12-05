@@ -113,7 +113,10 @@ public class StripeService {
                                 .build()
                 );
 
-        Session session = Session.create(paramsBuilder.build());
+        Session session = Session.create(paramsBuilder
+                // Stripe's minimum lifetime; bounds how long after the order hold a payment can still land.
+                .setExpiresAt(java.time.Instant.now().plus(java.time.Duration.ofMinutes(30)).getEpochSecond())
+                .build());
 
         savedOrder.setTransactionId(session.getId());
         orderRepository.save(savedOrder);
@@ -145,6 +148,9 @@ public class StripeService {
         }
 
         if ("paid".equalsIgnoreCase(session.getPaymentStatus())) {
+            if (!order.getUser().getId().equals(user.getId())) {
+                throw new org.springframework.security.access.AccessDeniedException("Bạn không có quyền xác minh đơn hàng này");
+            }
             log.info("Stripe session {} is PAID. Fulfilling order {}", sessionId, order.getOrderCode());
             return fulfillPaidSession(order, session);
         }
