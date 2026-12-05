@@ -120,7 +120,8 @@ class StripeServiceTests {
 
         assertThatThrownBy(() -> service.validateReturnUrl("https://evil.com/phish"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.validateReturnUrl("https://localhost:5173@evil.com/phish"))
+        String spoofedUserInfoUrl = String.format("https://%s@%s/phish", "localhost:5173", "evil.com");
+        assertThatThrownBy(() -> service.validateReturnUrl(spoofedUserInfoUrl))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.validateReturnUrl("javascript:alert(1)"))
                 .isInstanceOf(IllegalArgumentException.class);
