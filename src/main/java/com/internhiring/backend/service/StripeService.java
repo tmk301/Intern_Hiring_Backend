@@ -45,21 +45,23 @@ public class StripeService {
                 user.getId(), OrderStatus.PENDING);
         Order order;
         LocalDateTime threshold = LocalDateTime.now().minusMinutes(15);
-        if (existingPending.isPresent() && existingPending.get().getCreatedAt() != null && !existingPending.get().getCreatedAt().isBefore(threshold)) {
+        boolean reusable = existingPending.isPresent()
+                && existingPending.get().getCreatedAt() != null
+                && !existingPending.get().getCreatedAt().isBefore(threshold)
+                && existingPending.get().getPlan() != null
+                && existingPending.get().getPlan().getId().equals(plan.getId());
+        if (reusable) {
+            // Only same-plan orders are reused, so the amount of an earlier session can never be swapped.
             order = existingPending.get();
-            order.setPlan(plan);
-            order.setAmount(plan.getPrice());
-            order.setCurrency("VND");
             order.setPaymentMethod("STRIPE");
-            order.setNote("Đăng ký gói " + plan.getName() + " qua Stripe Checkout");
             log.info("Reusing active pending order {} for Stripe checkout", order.getOrderCode());
         } else {
-            if (existingPending.isPresent() && existingPending.get().getCreatedAt() != null && existingPending.get().getCreatedAt().isBefore(threshold)) {
+            if (existingPending.isPresent()) {
                 Order oldOrder = existingPending.get();
                 oldOrder.setStatus(OrderStatus.EXPIRED);
                 oldOrder.setCompletedAt(LocalDateTime.now());
                 orderRepository.save(oldOrder);
-                log.info("Expired old order {}, creating new Stripe order", oldOrder.getOrderCode());
+                log.info("Expired old order {} (stale or plan changed), creating new Stripe order", oldOrder.getOrderCode());
             }
             String orderCode = "ORD-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
             order = Order.builder()
@@ -143,9 +145,8 @@ public class StripeService {
         }
 
         if ("paid".equalsIgnoreCase(session.getPaymentStatus())) {
-            String paymentIntentId = session.getPaymentIntent();
             log.info("Stripe session {} is PAID. Fulfilling order {}", sessionId, order.getOrderCode());
-            return purchaseService.fulfillOrder(order, paymentIntentId != null ? paymentIntentId : session.getId());
+            return fulfillPaidSession(order, session);
         }
 
         return purchaseService.mapToOrderResponse(order);
@@ -153,14 +154,15 @@ public class StripeService {
 
     @Transactional
     public void processWebhook(String payload, String sigHeader) {
+        String webhookSecret = stripeConfig.getWebhookSecret();
+        if (webhookSecret == null || webhookSecret.isBlank()) {
+            // Never trust an unsigned payload: it would let anyone forge a "paid" event.
+            log.error("Stripe webhook secret not configured, rejecting webhook");
+            throw new IllegalStateException("Stripe webhook secret is not configured");
+        }
         Event event;
         try {
-            if (stripeConfig.getWebhookSecret() != null && !stripeConfig.getWebhookSecret().isBlank()) {
-                event = Webhook.constructEvent(payload, sigHeader, stripeConfig.getWebhookSecret());
-            } else {
-                log.warn("Stripe webhook secret not configured, deserializing raw event");
-                event = com.stripe.net.ApiResource.GSON.fromJson(payload, Event.class);
-            }
+            event = Webhook.constructEvent(payload, sigHeader, webhookSecret);
         } catch (Exception e) {
             log.error("Stripe webhook verification failed: {}", e.getMessage());
             throw new IllegalArgumentException("Invalid webhook signature / payload: " + e.getMessage());
@@ -176,13 +178,27 @@ public class StripeService {
                     String orderCode = session.getClientReferenceId();
                     if (orderCode != null) {
                         orderRepository.findByOrderCode(orderCode).ifPresent(order -> {
-                            purchaseService.fulfillOrder(order, session.getPaymentIntent());
+                            fulfillPaidSession(order, session);
                             log.info("Fulfilled order {} via Stripe webhook checkout.session.completed", orderCode);
                         });
                     }
                 }
             }
         }
+    }
+
+    /** Fulfills an order only if the paid Stripe session matches its amount, currency and plan. */
+    OrderResponse fulfillPaidSession(Order order, Session session) {
+        boolean amountMatches = session.getAmountTotal() != null && session.getAmountTotal().equals(order.getAmount());
+        boolean currencyMatches = order.getCurrency() != null && order.getCurrency().equalsIgnoreCase(session.getCurrency());
+        String planId = session.getMetadata() == null ? null : session.getMetadata().get("planId");
+        boolean planMatches = order.getPlan() != null && order.getPlan().getId().toString().equals(planId);
+        if (!amountMatches || !currencyMatches || !planMatches) {
+            log.error("Stripe session {} does not match order {} (amount/currency/plan)", session.getId(), order.getOrderCode());
+            throw new IllegalArgumentException("Phiên thanh toán không khớp với đơn hàng");
+        }
+        String paymentIntentId = session.getPaymentIntent();
+        return purchaseService.fulfillOrder(order, paymentIntentId != null ? paymentIntentId : session.getId());
     }
 
     public String getPublicKey() {

@@ -45,6 +45,15 @@ class PurchaseServiceTests {
     }
 
     @Test
+    void rejectsSimulatedPaymentWhenSimulationIsDisabled() {
+        var request = new com.internhiring.backend.dto.SimulatePaymentRequest();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.simulatePayment(new com.internhiring.backend.entity.User(), request))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
     void omitsTheDeadlineWhenAnOrderHasNoCreationTime() {
         assertThat(service.mapToOrderResponse(Order.builder().build()).getExpiresAt()).isNull();
     }

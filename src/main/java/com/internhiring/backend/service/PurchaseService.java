@@ -16,6 +16,7 @@ import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.repository.UserSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +39,10 @@ public class PurchaseService {
     private final SubscriptionPlanService subscriptionPlanService;
     private final UserRepository userRepository;
 
+    /** Mock payments grant real membership, so they must stay disabled outside local development. */
+    @Value("${payment.simulation.enabled:false}")
+    private boolean simulationEnabled;
+
     @Transactional
     public OrderResponse createOrder(User user, CreateOrderRequest request) {
         SubscriptionPlan plan = subscriptionPlanService.getPlanById(request.getPlanId());
@@ -51,15 +56,14 @@ public class PurchaseService {
         if (existingPending.isPresent()) {
             Order order = existingPending.get();
             LocalDateTime threshold = LocalDateTime.now().minusMinutes(ORDER_HOLD_MINUTES);
-            if (order.getCreatedAt() != null && order.getCreatedAt().isBefore(threshold)) {
+            boolean samePlan = order.getPlan() != null && order.getPlan().getId().equals(plan.getId());
+            // A different plan gets a fresh order so a price already shown or paid can never be swapped.
+            if (!samePlan || (order.getCreatedAt() != null && order.getCreatedAt().isBefore(threshold))) {
                 order.setStatus(OrderStatus.EXPIRED);
                 order.setCompletedAt(LocalDateTime.now());
                 orderRepository.save(order);
-                log.info("Order {} expired (created > 15m ago), creating a fresh one", order.getOrderCode());
+                log.info("Order {} expired or plan changed, creating a fresh one", order.getOrderCode());
             } else {
-                order.setPlan(plan);
-                order.setAmount(plan.getPrice());
-                order.setCurrency("VND");
                 if (request.getPaymentMethod() != null) {
                     order.setPaymentMethod(request.getPaymentMethod());
                 }
@@ -90,6 +94,9 @@ public class PurchaseService {
 
     @Transactional
     public OrderResponse simulatePayment(User currentUser, SimulatePaymentRequest request) {
+        if (!simulationEnabled) {
+            throw new org.springframework.security.access.AccessDeniedException("Thanh toán giả lập đã bị tắt");
+        }
         Order order = orderRepository.findByOrderCode(request.getOrderCode())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng với mã: " + request.getOrderCode()));
 

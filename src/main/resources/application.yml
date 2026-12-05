@@ -71,6 +71,11 @@ stripe:
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   currency: ${STRIPE_CURRENCY:vnd}
 
+# Mock payment endpoint grants real membership; enable only for local development.
+payment:
+  simulation:
+    enabled: ${PAYMENT_SIMULATION_ENABLED:false}
+
 ---
 spring:
   config:

@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.internhiring.backend.repository.JobApplicationRepository;
+import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobApplication;
 import com.internhiring.backend.dto.CandidateApplicationResponse;
@@ -46,6 +47,7 @@ public class RecruiterApplicationService {
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
     private final JobApplicationRepository applicationRepository;
+    private final JobRepository jobRepository;
     private final NotificationService notificationService;
     private final EmailService emailService;
     private final ObjectMapper objectMapper;
@@ -380,13 +382,19 @@ public class RecruiterApplicationService {
     // Lấy danh sách CV ứng tuyển của 1 Job
     public List<CandidateApplicationResponse> getApplicationsForJob(Long jobId, Long recruiterId) {
 
-        // String jobTitle = "Vị trí ID: " + jobId;
+        requireOwnedJob(jobId, recruiterId);
 
         List<JobApplication> applications = applicationRepository.findByJobId(jobId);
 
         return applications.stream()
                 .map(this::toCandidateApplicationResponse)
                 .collect(Collectors.toList());
+    }
+
+    /** Ensures the job exists and belongs to the recruiter; hides other recruiters' jobs as not found. */
+    private Job requireOwnedJob(Long jobId, Long recruiterId) {
+        return jobRepository.findByIdAndRecruiterIdAndDeletedAtIsNull(jobId, recruiterId)
+                .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.job_not_found")));
     }
 
     private CandidateApplicationResponse toCandidateApplicationResponse(JobApplication app) {
@@ -417,6 +425,7 @@ public class RecruiterApplicationService {
 
     @Transactional
     public void updateApplicationStatus(Long jobId, Long applicationId, String status, Long recruiterId) {
+        requireOwnedJob(jobId, recruiterId);
         JobApplication application = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new RuntimeException(Translator.toLocale("error.application_not_found")));
 
