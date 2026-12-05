@@ -99,4 +99,13 @@ public class User {
 
     @Column(name = "member_expire_at")
     private LocalDateTime memberExpireAt;
+
+    /** Live membership check based on expiry timestamp rather than the hourly-synced flag. */
+    public boolean hasActiveMembership() {
+        return hasActiveMembership(LocalDateTime.now());
+    }
+
+    public boolean hasActiveMembership(LocalDateTime now) {
+        return memberExpireAt != null && memberExpireAt.isAfter(now);
+    }
 }

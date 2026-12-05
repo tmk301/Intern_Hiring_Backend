@@ -7,6 +7,8 @@ import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import com.internhiring.backend.util.Translator;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -27,21 +28,17 @@ public class ModerationService {
     private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
-    public List<ModeratorJobResponse> getPendingJobs() {
+    public Page<ModeratorJobResponse> getPendingJobs(Pageable pageable) {
         return jobRepository
-                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW)
-                .stream()
-                .map(this::toModeratorJobResponse)
-                .toList();
+                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW, pageable)
+                .map(this::toModeratorJobResponse);
     }
 
     @Transactional(readOnly = true)
-    public List<ModeratorJobResponse> getAllJobs() {
+    public Page<ModeratorJobResponse> getAllJobs(Pageable pageable) {
         return jobRepository
-                .findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(this::toModeratorJobResponse)
-                .toList();
+                .findAllByOrderByCreatedAtDesc(pageable)
+                .map(this::toModeratorJobResponse);
     }
 
     @Transactional(readOnly = true)
@@ -69,16 +66,20 @@ public class ModerationService {
                 Translator.toLocale("notification.job_moderation_approved.desc", new Object[]{savedJob.getTitle()}),
                 "JOB_APPROVED");
 
-        Long recruiterId = savedJob.getRecruiter().getId();
-        long approvedCount = jobRepository.countByRecruiterIdAndStatus(recruiterId, JobStatus.APPROVED);
+        User jobRecruiter = savedJob.getRecruiter();
+        if (jobRecruiter != null) {
+            Long recruiterId = jobRecruiter.getId();
+            long approvedCount = jobRepository.countByRecruiterIdAndStatus(recruiterId, JobStatus.APPROVED);
+            long rejectedCount = jobRepository.countByRecruiterIdAndStatus(recruiterId, JobStatus.REJECTED);
 
-        if (approvedCount >= 5) {
-            userRepository.findById(recruiterId).ifPresent(recruiter -> {
-                if (!recruiter.isTrusted()) {
-                    recruiter.setTrusted(true);
-                    userRepository.save(recruiter);
-                }
-            });
+            if (approvedCount >= 5 && rejectedCount == 0) {
+                userRepository.findById(recruiterId).ifPresent(recruiter -> {
+                    if (!recruiter.isTrusted()) {
+                        recruiter.setTrusted(true);
+                        userRepository.save(recruiter);
+                    }
+                });
+            }
         }
 
         return toModeratorJobResponse(savedJob);
@@ -102,6 +103,16 @@ public class ModerationService {
                 Translator.toLocale("notification.job_moderation_rejected.title"),
                 Translator.toLocale("notification.job_moderation_rejected.desc", new Object[]{savedJob.getTitle()}),
                 "JOB_REJECTED");
+
+        User jobRecruiter = savedJob.getRecruiter();
+        if (jobRecruiter != null) {
+            userRepository.findById(jobRecruiter.getId()).ifPresent(recruiter -> {
+                if (recruiter.isTrusted()) {
+                    recruiter.setTrusted(false);
+                    userRepository.save(recruiter);
+                }
+            });
+        }
         return toModeratorJobResponse(savedJob);
     }
 

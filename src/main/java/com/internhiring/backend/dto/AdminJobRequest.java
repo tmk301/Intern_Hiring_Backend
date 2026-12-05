@@ -1,5 +1,6 @@
 package com.internhiring.backend.dto;
 
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 
 import java.time.LocalDate;
@@ -16,7 +17,7 @@ public record AdminJobRequest(
         String currency,
         String mode,
         String experience,
-        LocalDate applicationDeadline,
+        @FutureOrPresent(message = "Application deadline must be today or in the future") LocalDate applicationDeadline,
         String description
 ) {
 }

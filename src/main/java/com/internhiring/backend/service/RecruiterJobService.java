@@ -17,6 +17,8 @@ import com.internhiring.backend.repository.JobChangeLogRepository;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,21 +45,12 @@ public class RecruiterJobService {
     private final UserRepository userRepository;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    @Transactional
-    public List<RecruiterJobResponse> listJobs(User recruiter) {
-        hideExpiredJobs();
-        return jobRepository.findByRecruiterIdOrderByCreatedAtDesc(recruiter.getId())
-                .stream()
-                .map(RecruiterJobResponse::from)
-                .toList();
-    }
-
-    private void hideExpiredJobs() {
-        List<Job> expiredJobs = jobRepository.findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate.now());
-        if (expiredJobs.isEmpty()) return;
-
-        expiredJobs.forEach((job) -> job.setHidden(true));
-        jobRepository.saveAll(expiredJobs);
+    @Transactional(readOnly = true)
+    public Page<RecruiterJobResponse> listJobs(User recruiter, boolean includeTrash, Pageable pageable) {
+        Page<Job> jobs = includeTrash
+                ? jobRepository.findByRecruiterIdOrderByCreatedAtDesc(recruiter.getId(), pageable)
+                : jobRepository.findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(recruiter.getId(), pageable);
+        return jobs.map(RecruiterJobResponse::from);
     }
 
     @Transactional
@@ -117,10 +110,14 @@ public class RecruiterJobService {
         return BLACKLIST_PATTERN.matcher(text).find();
     }
 
-    /** Trusted recruiters publish directly unless the content trips the blacklist; everyone else waits for review. */
+    /** Trusted recruiters publish directly unless the content trips the blacklist; violating blacklist revokes trust. */
     private JobStatus moderationStatus(User recruiter, Job job) {
         boolean hasBlacklistedKeywords = containsBlacklistedKeywords(job.getTitle())
                 || containsBlacklistedKeywords(job.getDescription());
+        if (hasBlacklistedKeywords && recruiter.isTrusted()) {
+            recruiter.setTrusted(false);
+            userRepository.save(recruiter);
+        }
         return recruiter.isTrusted() && !hasBlacklistedKeywords ? JobStatus.APPROVED : JobStatus.PENDING;
     }
 
@@ -137,10 +134,18 @@ public class RecruiterJobService {
     @Transactional
     public RecruiterJobResponse updateJob(User recruiter, Long id, RecruiterJobRequest request) {
         Job job = findOwnJob(recruiter, id);
+        LocalDate previousDeadline = job.getApplicationDeadline();
         Map<String, Object> previousData = snapshotJob(job);
 
         applyRequest(job, recruiter, request);
         job.setDeletedAt(null);
+
+        // Extending an expired deadline unhides the job unless a moderator explicitly hid it.
+        boolean wasExpired = previousDeadline != null && previousDeadline.isBefore(LocalDate.now());
+        boolean nowOpen = job.getApplicationDeadline() == null || !job.getApplicationDeadline().isBefore(LocalDate.now());
+        if (wasExpired && nowOpen && job.isHidden() && !job.isHiddenByModerator()) {
+            job.setHidden(false);
+        }
 
         Map<String, Object> newData = snapshotJob(job);
         List<String> changedFields = changedFields(previousData, newData);
@@ -171,6 +176,14 @@ public class RecruiterJobService {
         Job job = findOwnJob(recruiter, id);
         job.setDeletedAt(LocalDateTime.now());
         jobRepository.save(job);
+    }
+
+    @Transactional
+    public RecruiterJobResponse restoreJob(User recruiter, Long id) {
+        Job job = jobRepository.findByIdAndRecruiterId(id, recruiter.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+        job.setDeletedAt(null);
+        return RecruiterJobResponse.from(jobRepository.save(job));
     }
 
     private Job findOwnJob(User recruiter, Long id) {
@@ -221,6 +234,10 @@ public class RecruiterJobService {
     }
 
     private void applyRequest(Job job, User recruiter, RecruiterJobRequest request) {
+        if (request.applicationDeadline() != null && request.applicationDeadline().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Application deadline cannot be in the past");
+        }
+
         Company company = companyRepository.findByRecruiterId(recruiter.getId())
                 .orElseThrow(() -> new IllegalStateException("Company profile must be approved before posting jobs"));
 

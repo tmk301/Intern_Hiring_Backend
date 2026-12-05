@@ -21,16 +21,21 @@ public class NotificationService {
 
     @Transactional
     public void sendNotification(User user, JobApplication jobApplication, String title, String message, String type) {
+        sendNotification(user, jobApplication, title, message, type, true);
+    }
+
+    @Transactional
+    public void sendNotification(User user, JobApplication jobApplication, String title, String message, String type, boolean sendEmail) {
         Job job = jobApplication != null ? jobApplication.getJob() : null;
-        createNotification(user, jobApplication, job, title, message, type);
+        createNotification(user, jobApplication, job, title, message, type, sendEmail);
     }
 
     @Transactional
     public void sendJobNotification(User user, Job job, String title, String message, String type) {
-        createNotification(user, null, job, title, message, type);
+        createNotification(user, null, job, title, message, type, true);
     }
 
-    private void createNotification(User user, JobApplication jobApplication, Job job, String title, String message, String type) {
+    private void createNotification(User user, JobApplication jobApplication, Job job, String title, String message, String type, boolean sendEmail) {
         Notification notification = new Notification();
         notification.setUser(user);
         notification.setJobApplication(jobApplication);
@@ -40,7 +45,7 @@ public class NotificationService {
         notification.setType(type);
         notificationRepository.save(notification);
 
-        if (shouldSendEmail(user, type)) {
+        if (sendEmail && shouldSendEmail(user, type)) {
             emailService.sendNotificationEmail(user, title, message);
         }
     }

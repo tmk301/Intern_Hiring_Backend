@@ -15,8 +15,12 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
@@ -33,23 +37,35 @@ public class SupabaseTokenVerificationService {
     private final ConcurrentHashMap<String, CachedClaims> claimsCache = new ConcurrentHashMap<>();
 
     public Claims verifyToken(String token) {
-        CachedClaims cached = claimsCache.get(token);
+        String key = cacheKey(token);
+        CachedClaims cached = claimsCache.get(key);
         if (cached != null && !cached.isExpired()) {
             return cached.claims();
         }
 
         if (cached != null) {
-            claimsCache.remove(token, cached);
+            claimsCache.remove(key, cached);
         }
 
         try {
             Claims claims = fetchClaimsFromSupabase(token);
             trimCacheIfNeeded();
-            claimsCache.put(token, new CachedClaims(claims, Instant.now().plus(CACHE_TTL)));
+            claimsCache.put(key, new CachedClaims(claims, Instant.now().plus(CACHE_TTL)));
             return claims;
         } catch (Exception e) {
             log.error("Supabase token verification failed: {}", e.getMessage());
             throw new RuntimeException("Invalid JWT token", e);
+        }
+    }
+
+    /** Hash bearer tokens before using them as cache keys so raw JWTs are not retained in heap. */
+    String cacheKey(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
         }
     }
 

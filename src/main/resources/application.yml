@@ -24,12 +24,12 @@ spring:
     baseline-on-migrate: true
   jpa:
     hibernate:
-      # WARNING: Use 'validate' or 'none' in production. Use Flyway/Liquibase for migrations.
-      ddl-auto: update
-    show-sql: true
+      # Use Flyway for schema migrations; override via JPA_DDL_AUTO only if needed locally.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_SHOW_SQL:false}
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 server:
@@ -43,10 +43,10 @@ cors:
   allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
   allowed-origin-patterns: ${CORS_ORIGIN_PATTERNS:https://*.onrender.com,https://*.vercel.app,https://*.netlify.app}
 
-# Admin seed account
+# Admin seed account (must provide ADMIN_PASSWORD explicitly to seed)
 admin:
-  email: ${ADMIN_EMAIL:admin@intern_hiring.com}
-  password: ${ADMIN_PASSWORD:123456789}
+  email: ${ADMIN_EMAIL:admin@intern-hiring.com}
+  password: ${ADMIN_PASSWORD:}
 
 # Supabase Configuration
 supabase:
@@ -70,6 +70,7 @@ stripe:
   secret-key: ${STRIPE_SECRET_KEY:}
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   currency: ${STRIPE_CURRENCY:vnd}
+  default-return-url: ${STRIPE_DEFAULT_RETURN_URL:http://localhost:5173/purchase}
 
 # Mock payment endpoint grants real membership; enable only for local development.
 payment:
@@ -81,6 +82,8 @@ spring:
   config:
     activate:
       on-profile: test
+  flyway:
+    enabled: false
   datasource:
     url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver

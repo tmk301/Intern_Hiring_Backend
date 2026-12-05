@@ -1,5 +1,5 @@
-ALTER TABLE jobs ADD COLUMN currency VARCHAR(50);
-ALTER TABLE jobs ADD COLUMN mode VARCHAR(50);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS currency VARCHAR(50);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS mode VARCHAR(50);
 
 -- Extract Mode from description: "Hình thức làm việc: Làm việc từ xa"
 UPDATE jobs 

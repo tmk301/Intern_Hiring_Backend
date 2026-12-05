@@ -25,7 +25,7 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${admin.email:admin@intern-hiring.com}")
     private String adminEmail;
 
-    @Value("${admin.password:123456789}")
+    @Value("${admin.password:}")
     private String adminPassword;
 
     private final UserRepository userRepository;
@@ -35,12 +35,21 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (adminEmail == null || adminEmail.isBlank()) {
+            log.warn(">>> ADMIN_EMAIL is not configured; skipping admin seed.");
+            return;
+        }
+
         var existingAdmin = userRepository.findByEmail(adminEmail);
 
         if (existingAdmin.isPresent()) {
             User admin = existingAdmin.get();
             if (admin.getSupabaseId() != null) {
                 log.info(">>> Admin account already exists: {}", adminEmail);
+                return;
+            }
+            if (adminPassword == null || adminPassword.isBlank()) {
+                log.warn(">>> ADMIN_PASSWORD is not configured; skipping Supabase link for admin {}.", adminEmail);
                 return;
             }
             // Admin exists locally but has no supabaseId → create on Supabase and link
@@ -53,6 +62,11 @@ public class DataInitializer implements CommandLineRunner {
             } catch (Exception e) {
                 log.warn(">>> Failed to link admin to Supabase: {}", e.getMessage());
             }
+            return;
+        }
+
+        if (adminPassword == null || adminPassword.isBlank()) {
+            log.warn(">>> ADMIN_PASSWORD is not configured; skipping admin seed for {}.", adminEmail);
             return;
         }
 

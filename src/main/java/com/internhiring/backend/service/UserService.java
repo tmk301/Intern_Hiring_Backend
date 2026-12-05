@@ -9,6 +9,7 @@ import com.internhiring.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -63,28 +64,43 @@ public class UserService {
         }).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
 
-    public User updateUserRole(Long id, Role role) {
+    @Transactional
+    public User updateUserRole(Long id, Role role, String adminEmail) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        if (adminEmail != null && user.getEmail() != null && user.getEmail().equalsIgnoreCase(adminEmail) && role != Role.ADMIN) {
+            throw new AccessDeniedException("Admin cannot demote their own account");
+        }
+        if (user.getRole() == Role.ADMIN && role != Role.ADMIN && userRepository.countByRole(Role.ADMIN) <= 1) {
+            throw new IllegalArgumentException("Cannot demote the last remaining admin");
+        }
         user.setRole(role);
         return userRepository.save(user);
     }
 
+    @Transactional
     public User setUserRestriction(Long id, boolean restricted, String adminEmail) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
-        if (user.getEmail().equals(adminEmail)) {
+        if (adminEmail != null && user.getEmail() != null && user.getEmail().equalsIgnoreCase(adminEmail)) {
             throw new AccessDeniedException("Admin cannot restrict their own account");
         }
         user.setRestricted(restricted);
         return userRepository.save(user);
     }
 
-    public void deleteUser(Long id) {
-        if (!userRepository.existsById(id)) {
-            throw new UserNotFoundException("User not found with id: " + id);
+    @Transactional
+    public User deleteUser(Long id, String adminEmail) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        if (adminEmail != null && user.getEmail() != null && user.getEmail().equalsIgnoreCase(adminEmail)) {
+            throw new AccessDeniedException("Admin cannot delete their own account");
         }
-        userRepository.deleteById(id);
+        if (user.getRole() == Role.ADMIN && userRepository.countByRole(Role.ADMIN) <= 1) {
+            throw new IllegalArgumentException("Cannot delete the last remaining admin");
+        }
+        userRepository.delete(user);
+        return user;
     }
 
     public UserResponse mapToUserResponse(User user) {
@@ -102,7 +118,7 @@ public class UserService {
                 user.isEmailNotificationsEnabled(),
                 user.getRole(),
                 user.isRestricted(),
-                user.isMember(),
+                user.hasActiveMembership(),
                 user.getMemberExpireAt(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());

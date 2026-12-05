@@ -140,7 +140,7 @@ public class PurchaseService {
         User user = order.getUser();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime startDate = now;
-        if (user.isMember() && user.getMemberExpireAt() != null && user.getMemberExpireAt().isAfter(now)) {
+        if (user.hasActiveMembership(now)) {
             startDate = user.getMemberExpireAt();
         }
         LocalDateTime endDate = startDate.plusDays(order.getPlan().getDurationDays());

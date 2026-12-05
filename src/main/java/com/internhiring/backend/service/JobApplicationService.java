@@ -28,6 +28,7 @@ public class JobApplicationService {
     private final JobApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final JobRepository jobRepository;
+    private final JobService jobService;
     private final NotificationService notificationService;
     private final EmailService emailService;
 
@@ -53,8 +54,7 @@ public class JobApplicationService {
         }
 
         if (job.getApplicationDeadline() != null && job.getApplicationDeadline().isBefore(LocalDate.now())) {
-            job.setHidden(true);
-            jobRepository.save(job);
+            jobService.hideExpiredJobInNewTransaction(job.getId());
             throw new RuntimeException(Translator.toLocale("error.job_expired"));
         }
 
@@ -77,8 +77,8 @@ public class JobApplicationService {
             throw new RuntimeException(Translator.toLocale("error.already_applied"));
         }
 
-        // Send confirmation email to candidate
-        if (user.getEmail() != null) {
+        // Send confirmation email to candidate only if email notifications are enabled
+        if (user.isEmailNotificationsEnabled() && user.getEmail() != null) {
             String candidateSubject = Translator.toLocale("email.subject.apply_confirm");
             String candidateBody = buildSubmissionConfirmationEmail(
                     user.getFirstName() + " " + user.getLastName(),
@@ -88,20 +88,22 @@ public class JobApplicationService {
             emailService.sendEmail(user.getEmail(), candidateSubject, candidateBody);
         }
 
-        Long recruiterId = job.getRecruiter().getId();
+        Long recruiterId = job.getRecruiter() != null ? job.getRecruiter().getId() : null;
         if (recruiterId != null) {
             User recruiter = userRepository.findById(recruiterId).orElse(null);
             if (recruiter != null) {
+                // In-app notification only; custom HTML email is sent below to avoid duplicate emails.
                 notificationService.sendNotification(
-                    recruiter,
-                    application,
-                    Translator.toLocale("notification.new_candidate.title"),
-                    Translator.toLocale("notification.new_candidate.desc", new Object[]{user.getFirstName(), job.getTitle()}),
-                    "NEW_APPLICATION"
+                        recruiter,
+                        application,
+                        Translator.toLocale("notification.new_candidate.title"),
+                        Translator.toLocale("notification.new_candidate.desc", new Object[]{user.getFirstName(), job.getTitle()}),
+                        "NEW_APPLICATION",
+                        false
                 );
 
-                // Send email to recruiter
-                if (recruiter.getEmail() != null) {
+                // Send email to recruiter only if email notifications are enabled
+                if (recruiter.isEmailNotificationsEnabled() && recruiter.getEmail() != null) {
                     String recruiterSubject = Translator.toLocale("email.subject.new_candidate", new Object[]{job.getTitle()});
                     String recruiterBody = buildNewApplicationEmail(
                             recruiter.getFirstName() + " " + recruiter.getLastName(),

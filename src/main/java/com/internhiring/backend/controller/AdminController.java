@@ -72,9 +72,12 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/role")
-    public UserResponse updateUserRole(@PathVariable Long id, @Valid @RequestBody UpdateUserRoleRequest request) {
+    public UserResponse updateUserRole(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRoleRequest request,
+            Authentication authentication) {
         Role previousRole = userService.getUserById(id).map(User::getRole).orElse(null);
-        User updatedUser = userService.updateUserRole(id, request.getRole());
+        User updatedUser = userService.updateUserRole(id, request.getRole(), authentication.getName());
         auditLogService.record(
                 AuditAction.USER_ROLE_UPDATED,
                 AuditTargetType.USER,
@@ -103,8 +106,18 @@ public class AdminController {
     }
 
     @GetMapping("/jobs")
-    public List<AdminJobResponse> getJobs(@RequestParam(defaultValue = "true") boolean includeTrash) {
-        return jobService.getJobs(includeTrash);
+    public ResponseEntity<List<AdminJobResponse>> getJobs(
+            @RequestParam(defaultValue = "true") boolean includeTrash,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size) {
+        Page<AdminJobResponse> result = jobService.getJobs(
+                includeTrash, PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, 100))));
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(result.getTotalElements()))
+                .header("X-Total-Pages", String.valueOf(result.getTotalPages()))
+                .header("X-Page", String.valueOf(result.getNumber()))
+                .header("X-Page-Size", String.valueOf(result.getSize()))
+                .body(result.getContent());
     }
 
     @PostMapping("/jobs")
@@ -187,17 +200,13 @@ public class AdminController {
 
     @PatchMapping("/users/{userId}/trusted")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> setUserTrusted(
+    public ResponseEntity<Map<String, Object>> setUserTrusted(
             @PathVariable Long userId,
-            @RequestBody UserTrustedRequest request) {
-        try {
-            userService.setUserTrusted(userId, request.isTrusted());
-            return ResponseEntity.ok(Map.of(
-                "message", Translator.toLocale("api.success.trusted_partner"), 
+            @Valid @RequestBody UserTrustedRequest request) {
+        userService.setUserTrusted(userId, request.isTrusted());
+        return ResponseEntity.ok(Map.of(
+                "message", Translator.toLocale("api.success.trusted_partner"),
                 "isTrusted", request.isTrusted()
-            ));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        }
+        ));
     }
 }

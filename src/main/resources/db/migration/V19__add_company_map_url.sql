@@ -1,1 +1,1 @@
-ALTER TABLE companies ADD COLUMN map_url TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS map_url TEXT;

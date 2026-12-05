@@ -17,10 +17,10 @@ CREATE TABLE IF NOT EXISTS subscription_plans (
 );
 
 -- Seed default subscription plans
-INSERT INTO subscription_plans (code, name, description, price, billing_cycle, duration_days, is_active)
+INSERT INTO subscription_plans (code, name, description, price, billing_cycle, duration_days, is_active, created_at, updated_at)
 VALUES 
-    ('MEMBER_MONTHLY', 'Gói Thành Viên Tháng', 'Gói 30 ngày trải nghiệm trạng thái Member với huy hiệu vương miện hoàng gia.', 99000, 'MONTHLY', 30, true),
-    ('MEMBER_YEARLY', 'Gói Thành Viên Năm', 'Gói 365 ngày trọn vẹn đặc quyền Member hoàng gia với mức giá tiết kiệm tối đa.', 990000, 'YEARLY', 365, true)
+    ('MEMBER_MONTHLY', 'Gói Thành Viên Tháng', 'Gói 30 ngày trải nghiệm trạng thái Member với huy hiệu vương miện hoàng gia.', 99000, 'MONTHLY', 30, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('MEMBER_YEARLY', 'Gói Thành Viên Năm', 'Gói 365 ngày trọn vẹn đặc quyền Member hoàng gia với mức giá tiết kiệm tối đa.', 990000, 'YEARLY', 365, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT (code) DO NOTHING;
 
 -- Create orders table

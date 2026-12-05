@@ -2,9 +2,11 @@ package com.internhiring.backend.repository;
 
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,9 +33,13 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     List<Job> findByRecruiterIdOrderByCreatedAtDesc(Long recruiterId);
 
+    Page<Job> findByRecruiterIdOrderByCreatedAtDesc(Long recruiterId, Pageable pageable);
+
     Page<Job> findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long recruiterId, Pageable pageable);
 
     Optional<Job> findByIdAndRecruiterIdAndDeletedAtIsNull(Long id, Long recruiterId);
+
+    Optional<Job> findByIdAndRecruiterId(Long id, Long recruiterId);
 
     List<Job> findByDeletedAtIsNullOrderByCreatedAtDesc();
 
@@ -46,12 +52,40 @@ public interface JobRepository extends JpaRepository<Job, Long> {
             where j.deletedAt is null
               and j.hidden = false
               and j.status = :status
+              and (j.applicationDeadline is null or j.applicationDeadline >= :today)
+            order by j.createdAt desc
+            """)
+    Page<Job> findAvailablePublicJobs(@Param("status") JobStatus status, @Param("today") LocalDate today, Pageable pageable);
+
+    @Query("""
+            select j from Job j
+            where j.deletedAt is null
+              and j.hidden = false
+              and j.status = :status
+              and (j.applicationDeadline is null or j.applicationDeadline >= :today)
               and (j.viewCount > :minViews or j.favoriteCount > :minFavorites)
             order by j.favoriteCount desc, j.viewCount desc, j.createdAt desc
             """)
-    List<Job> findFeaturedJobs(@Param("status") JobStatus status, @Param("minViews") long minViews, @Param("minFavorites") long minFavorites);
+    Page<Job> findFeaturedJobs(
+            @Param("status") JobStatus status,
+            @Param("today") LocalDate today,
+            @Param("minViews") long minViews,
+            @Param("minFavorites") long minFavorites,
+            Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from Job j where j.id = :id")
+    Optional<Job> findByIdForUpdate(@Param("id") Long id);
 
     List<Job> findByDeletedAtIsNullAndHiddenFalseAndApplicationDeadlineBefore(LocalDate date);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Job j set j.hidden = true where j.deletedAt is null and j.hidden = false and j.applicationDeadline < :today")
+    int hideExpiredJobs(@Param("today") LocalDate today);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Job j set j.hidden = true where j.id = :id and j.deletedAt is null and j.hidden = false and j.applicationDeadline < :today")
+    int hideExpiredJob(@Param("id") Long id, @Param("today") LocalDate today);
 
     List<Job> findByDeletedAtBefore(LocalDateTime cutoff);
 

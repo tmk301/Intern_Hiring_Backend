@@ -5,5 +5,12 @@ WHERE a.job_id = b.job_id
   AND a.applicant_id = b.applicant_id
   AND a.id > b.id;
 
-ALTER TABLE job_applications
-    ADD CONSTRAINT uq_job_applications_job_applicant UNIQUE (job_id, applicant_id);
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'uq_job_applications_job_applicant'
+    ) THEN
+        ALTER TABLE job_applications
+            ADD CONSTRAINT uq_job_applications_job_applicant UNIQUE (job_id, applicant_id);
+    END IF;
+END $$;

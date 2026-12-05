@@ -8,8 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.net.URI;
@@ -26,6 +27,7 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
     private final SiteConfigService siteConfigService;
+    private final EmailAsyncExecutor asyncExecutor;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
@@ -50,14 +52,13 @@ public class EmailService {
     @Value("${email.resend.from:${email.notifications.from:InternHiring <onboarding@resend.dev>}}")
     private String resendFromAddress;
 
-    @Async
     public void sendNotificationEmail(User user, String title, String message) {
         if (!emailNotificationsEnabled) {
             log.debug("Email notifications are disabled");
             return;
         }
 
-        if (user == null || !StringUtils.hasText(user.getEmail())) {
+        if (user == null || !user.isEmailNotificationsEnabled() || !StringUtils.hasText(user.getEmail())) {
             return;
         }
 
@@ -66,9 +67,41 @@ public class EmailService {
             return;
         }
 
+        String recipientEmail = user.getEmail();
+        dispatchAfterCommit(() -> deliverNotificationEmail(recipientEmail, title, message));
+    }
+
+    public void sendEmail(String to, String subject, String htmlContent) {
+        if (!emailNotificationsEnabled) {
+            log.debug("Email notifications are disabled");
+            return;
+        }
+
+        if (!StringUtils.hasText(to) || !StringUtils.hasText(subject)) {
+            return;
+        }
+
+        dispatchAfterCommit(() -> deliverEmail(to, subject, htmlContent));
+    }
+
+    private void dispatchAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    asyncExecutor.run(task);
+                }
+            });
+            return;
+        }
+        asyncExecutor.run(task);
+    }
+
+    private void deliverNotificationEmail(String recipientEmail, String title, String message) {
         if (StringUtils.hasText(resendApiKey)) {
             String contentHtml = "<p style=\"margin:0;\">" + escapeHtml(message).replace("\n", "<br />") + "</p>";
-            sendResendEmail(user.getEmail(), "[InternHiring] " + title, title, contentHtml);
+            sendResendEmail(recipientEmail, "[InternHiring] " + title, title, contentHtml);
             return;
         }
 
@@ -79,7 +112,7 @@ public class EmailService {
 
         try {
             String body = objectMapper.writeValueAsString(Map.of(
-                    "to", user.getEmail(),
+                    "to", recipientEmail,
                     "subject", "[InternHiring] " + title,
                     "title", title,
                     "message", message,
@@ -96,20 +129,14 @@ public class EmailService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("Failed to send notification email to {}. Edge Function returned {}: {}",
-                        user.getEmail(), response.statusCode(), response.body());
+                        recipientEmail, response.statusCode(), response.body());
             }
         } catch (Exception e) {
-            log.warn("Failed to call notification email Edge Function for {}: {}", user.getEmail(), e.getMessage());
+            log.warn("Failed to call notification email Edge Function for {}: {}", recipientEmail, e.getMessage());
         }
     }
 
-    @Async
-    public void sendEmail(String to, String subject, String htmlContent) {
-        if (!emailNotificationsEnabled) {
-            log.debug("Email notifications are disabled");
-            return;
-        }
-
+    private void deliverEmail(String to, String subject, String htmlContent) {
         if (StringUtils.hasText(resendApiKey)) {
             sendResendEmail(to, subject, subject.replace("[InternHiring]", "").trim(), htmlContent);
             return;

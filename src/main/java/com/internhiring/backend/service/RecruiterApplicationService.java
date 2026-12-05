@@ -7,6 +7,8 @@ import com.internhiring.backend.dto.CompanyResponse;
 import com.internhiring.backend.entity.Company;
 import com.internhiring.backend.entity.RecruiterApplication;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
+import com.internhiring.backend.entity.RecruiterFormField;
+import com.internhiring.backend.entity.RecruiterFormFieldType;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.CompanyRepository;
@@ -29,10 +31,12 @@ import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -51,6 +55,7 @@ public class RecruiterApplicationService {
     private final NotificationService notificationService;
     private final EmailService emailService;
     private final ObjectMapper objectMapper;
+    private final RecruiterFormFieldService recruiterFormFieldService;
 
     private static final List<String> COMPANY_PROFILE_FIELDS = List.of(
             "logoUrl",
@@ -167,11 +172,26 @@ public class RecruiterApplicationService {
     }
 
     private Map<String, String> validateAndSanitize(User applicant, Map<String, String> input) {
-        Set<String> allowedNames = Set.copyOf(COMPANY_PROFILE_FIELDS);
+        Map<String, String> safeInput = input == null ? Map.of() : input;
+        List<RecruiterFormField> activeFields = recruiterFormFieldService == null
+                ? List.of()
+                : recruiterFormFieldService.getActiveEntities();
+
+        Set<String> allowedNames = new LinkedHashSet<>(COMPANY_PROFILE_FIELDS);
+        for (RecruiterFormField field : activeFields) {
+            allowedNames.add(field.getName());
+        }
+
+        for (String key : safeInput.keySet()) {
+            if (!allowedNames.contains(key)) {
+                throw new IllegalArgumentException("Unknown field: " + key);
+            }
+        }
+
         Map<String, String> result = new LinkedHashMap<>();
 
         for (String fieldName : COMPANY_PROFILE_FIELDS) {
-            String rawValue = input.get(fieldName);
+            String rawValue = safeInput.get(fieldName);
             String value = rawValue == null ? "" : rawValue.trim();
 
             if (REQUIRED_COMPANY_PROFILE_FIELDS.contains(fieldName) && value.isBlank()) {
@@ -180,10 +200,30 @@ public class RecruiterApplicationService {
             result.put(fieldName, value);
         }
 
-        for (String key : input.keySet()) {
-            if (!allowedNames.contains(key)) {
-                throw new IllegalArgumentException("Unknown field: " + key);
+        for (RecruiterFormField field : activeFields) {
+            String fieldName = field.getName();
+            String rawValue = safeInput.get(fieldName);
+            String value = rawValue == null ? "" : rawValue.trim();
+
+            if (field.isRequired() && value.isBlank()) {
+                throw new IllegalArgumentException("Missing required field: " + fieldName);
             }
+
+            if (!value.isBlank()) {
+                if (field.getValidationRegex() != null && !field.getValidationRegex().isBlank()
+                        && !Pattern.matches(field.getValidationRegex(), value)) {
+                    throw new IllegalArgumentException("Invalid format for field: " + fieldName);
+                }
+                if (field.getType() == RecruiterFormFieldType.EMAIL
+                        && !value.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                    throw new IllegalArgumentException("Invalid format for field: " + fieldName);
+                }
+                if (field.getType() == RecruiterFormFieldType.NUMBER
+                        && !value.matches("^-?\\d+(\\.\\d+)?$")) {
+                    throw new IllegalArgumentException("Invalid format for field: " + fieldName);
+                }
+            }
+            result.put(fieldName, value);
         }
 
         validateMaxLength(result, "companyFullName", 255);
@@ -448,23 +488,25 @@ public class RecruiterApplicationService {
             ? Translator.toLocale("notification.application.approved.desc") 
             : Translator.toLocale("notification.application.rejected.desc");
         
+        User applicant = application.getApplicant();
+        // In-app notification only; custom HTML email is sent below to avoid duplicate emails.
         notificationService.sendNotification(
-            application.getApplicant(),
-            application,
-            title, 
-            message, 
-            "APPLICATION_" + enumStatus.name()
+                applicant,
+                application,
+                title,
+                message,
+                "APPLICATION_" + enumStatus.name(),
+                false
         );
 
-        User applicant = application.getApplicant();
-        if (applicant != null && applicant.getEmail() != null) {
+        if (applicant != null && applicant.isEmailNotificationsEnabled() && applicant.getEmail() != null) {
             String emailSubject = Translator.toLocale("email.subject.application_result", new Object[]{title});
             String emailBody = buildApplicationResultEmail(
                     applicant.getFirstName() + " " + applicant.getLastName(),
                     application.getJob().getTitle(),
                     enumStatus
             );
-        emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
+            emailService.sendEmail(applicant.getEmail(), emailSubject, emailBody);
         }
     }
 
