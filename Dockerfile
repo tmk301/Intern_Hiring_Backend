@@ -25,8 +25,13 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
+# Create a dedicated non-root user for container runtime security
+RUN groupadd --system appgroup && useradd --system --gid appgroup --no-create-home appuser
+
 # Copy the built JAR from builder stage
-COPY --from=builder /app/build/libs/*.jar app.jar
+COPY --from=builder --chown=appuser:appgroup /app/build/libs/*.jar app.jar
+
+USER appuser
 
 # Render sets PORT env var; Spring Boot will use SERVER_PORT
 ENV SERVER_PORT=8080

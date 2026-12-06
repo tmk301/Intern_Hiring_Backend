@@ -8,6 +8,8 @@ import com.internhiring.backend.repository.OrderRepository;
 import com.internhiring.backend.repository.ProcessedWebhookEventRepository;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
+import com.stripe.model.PaymentIntent;
+import com.stripe.model.StripeError;
 import com.stripe.model.checkout.Session;
 import org.junit.jupiter.api.Test;
 
@@ -109,6 +111,74 @@ class StripeServiceTests {
     }
 
     @Test
+    void marksPendingOrderFailedOnAsyncPaymentFailedWebhook() {
+        Session session = paidSession(99_000L, "1");
+        session.setClientReferenceId("ORD-FAIL-ASYNC");
+        session.setPaymentStatus("unpaid");
+        Order order = order(1L, 99_000L);
+        order.setOrderCode("ORD-FAIL-ASYNC");
+        order.setStatus(OrderStatus.PENDING);
+        Event event = mockEvent("evt_async_fail_1", "checkout.session.async_payment_failed", session);
+
+        when(processedWebhookEventRepository.existsById("evt_async_fail_1")).thenReturn(false);
+        when(orderRepository.findByOrderCode("ORD-FAIL-ASYNC")).thenReturn(Optional.of(order));
+
+        service.handleWebhookEvent(event);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
+        assertThat(order.getCompletedAt()).isNotNull();
+        verify(orderRepository).save(order);
+        verify(purchaseService, never()).fulfillOrder(any(), anyString());
+    }
+
+    @Test
+    void marksPendingOrderFailedOnPaymentIntentFailedWebhook() {
+        PaymentIntent paymentIntent = new PaymentIntent();
+        paymentIntent.setId("pi_failed_1");
+        paymentIntent.setMetadata(Map.of("orderCode", "ORD-FAIL-PI"));
+        StripeError stripeError = new StripeError();
+        stripeError.setMessage("Your card was declined.");
+        paymentIntent.setLastPaymentError(stripeError);
+
+        Order order = order(1L, 99_000L);
+        order.setOrderCode("ORD-FAIL-PI");
+        order.setStatus(OrderStatus.PENDING);
+        Event event = mockPaymentIntentEvent("evt_pi_fail_1", "payment_intent.payment_failed", paymentIntent);
+
+        when(processedWebhookEventRepository.existsById("evt_pi_fail_1")).thenReturn(false);
+        when(orderRepository.findByOrderCode("ORD-FAIL-PI")).thenReturn(Optional.of(order));
+
+        service.handleWebhookEvent(event);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
+        assertThat(order.getTransactionId()).isEqualTo("pi_failed_1");
+        assertThat(order.getNote()).isEqualTo("Your card was declined.");
+        assertThat(order.getCompletedAt()).isNotNull();
+        verify(orderRepository).save(order);
+        verify(purchaseService, never()).fulfillOrder(any(), anyString());
+    }
+
+    @Test
+    void doesNotDowngradeCompletedOrderOnLateFailedWebhook() {
+        PaymentIntent paymentIntent = new PaymentIntent();
+        paymentIntent.setId("pi_late_fail");
+        paymentIntent.setMetadata(Map.of("orderCode", "ORD-DONE"));
+
+        Order order = order(1L, 99_000L);
+        order.setOrderCode("ORD-DONE");
+        order.setStatus(OrderStatus.COMPLETED);
+        Event event = mockPaymentIntentEvent("evt_pi_fail_late", "payment_intent.payment_failed", paymentIntent);
+
+        when(processedWebhookEventRepository.existsById("evt_pi_fail_late")).thenReturn(false);
+        when(orderRepository.findByOrderCode("ORD-DONE")).thenReturn(Optional.of(order));
+
+        service.handleWebhookEvent(event);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.COMPLETED);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
     void validatesReturnUrlAgainstAllowedOriginsAndPatterns() {
         when(stripeConfig.getAllowedOrigins()).thenReturn(List.of("http://localhost:5173"));
         when(stripeConfig.getAllowedOriginPatterns()).thenReturn(List.of("https://*.vercel.app"));
@@ -134,6 +204,16 @@ class StripeServiceTests {
         when(event.getType()).thenReturn(type);
         when(event.getDataObjectDeserializer()).thenReturn(deserializer);
         when(deserializer.getObject()).thenReturn(Optional.of(session));
+        return event;
+    }
+
+    private static Event mockPaymentIntentEvent(String id, String type, PaymentIntent paymentIntent) {
+        Event event = mock(Event.class);
+        EventDataObjectDeserializer deserializer = mock(EventDataObjectDeserializer.class);
+        when(event.getId()).thenReturn(id);
+        when(event.getType()).thenReturn(type);
+        when(event.getDataObjectDeserializer()).thenReturn(deserializer);
+        when(deserializer.getObject()).thenReturn(Optional.of(paymentIntent));
         return event;
     }
 

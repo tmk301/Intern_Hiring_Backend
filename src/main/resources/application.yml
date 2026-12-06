@@ -77,6 +77,14 @@ payment:
   simulation:
     enabled: ${PAYMENT_SIMULATION_ENABLED:false}
 
+security:
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    window-seconds: ${RATE_LIMIT_WINDOW_SECONDS:60}
+    auth-max-requests: ${RATE_LIMIT_AUTH_MAX:30}
+    purchase-max-requests: ${RATE_LIMIT_PURCHASE_MAX:20}
+    api-max-requests: ${RATE_LIMIT_API_MAX:120}
+
 ---
 spring:
   config:

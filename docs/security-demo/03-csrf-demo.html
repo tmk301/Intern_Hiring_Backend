@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Kịch bản Tấn công CSRF (Trang giả mạo)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 40px auto; padding: 0 16px; color: #0f172a; line-height: 1.6; }
+    .banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 14px 16px; border-radius: 8px; margin-bottom: 24px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin-bottom: 18px; background: #fff; }
+    button { background: #dc2626; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #b91c1c; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <strong>TRANG GIẢ MẠO PHỤC VỤ DEMO BẢO MẬT (CSRF TEST)</strong><br />
+    Mở file này từ origin khác (ví dụ <code>http://127.0.0.1:9999/03-csrf-demo.html</code> hoặc <code>file://</code>) trong khi trình duyệt đang đăng nhập <code>http://localhost:5173</code>.
+  </div>
+
+  <h1>Demo phòng chống CSRF trên InternHiring</h1>
+  <p>
+    Mục tiêu tấn công: lừa trình duyệt nạn nhân gửi yêu cầu tạo đơn hàng <code>POST http://localhost:8080/api/purchases/checkout</code>
+    hoặc đổi cấu hình quản trị <code>PUT http://localhost:8080/api/admin/site-config</code> mà nạn nhân không hay biết.
+  </p>
+
+  <div class="card">
+    <h2>Kịch bản A: CSRF qua HTML Form POST ẩn (không kích hoạt CORS preflight)</h2>
+    <p>Form tự gửi POST sang Backend trong một iframe ẩn. Vì Backend dùng kiến trúc <code>STATELESS</code> với <code>Authorization: Bearer</code> (không dựa vào Cookie phiên), yêu cầu bị từ chối.</p>
+    <form id="csrf-form" action="http://localhost:8080/api/purchases/checkout" method="POST" target="csrf-frame">
+      <input type="hidden" name="planId" value="1" />
+      <input type="hidden" name="paymentMethod" value="STRIPE" />
+      <button type="submit">Thử tấn công CSRF (Form POST)</button>
+    </form>
+    <p><small>Mở DevTools -> tab Network để thấy request <code>POST /api/purchases/checkout</code> nhận mã <strong>403 Forbidden</strong>.</small></p>
+    <iframe name="csrf-frame" style="width: 100%; height: 90px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 8px;"></iframe>
+  </div>
+
+  <div class="card">
+    <h2>Kịch bản B: CSRF qua Cross-Origin Fetch kèm Cookie (<code>credentials: "include"</code>)</h2>
+    <p>Thử gọi API JSON từ origin lạ. Trình duyệt chặn ngay ở CORS preflight vì origin này không nằm trong <code>cors.allowed-origins</code>.</p>
+    <button type="button" onclick="runFetchCsrf()">Thử tấn công CSRF (Cross-Origin Fetch)</button>
+    <pre id="fetch-result">Chưa chạy...</pre>
+  </div>
+
+  <script>
+    async function runFetchCsrf() {
+      const out = document.getElementById("fetch-result");
+      out.textContent = "Đang gửi POST http://localhost:8080/api/purchases/checkout ...";
+      try {
+        const res = await fetch("http://localhost:8080/api/purchases/checkout", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ planId: 1, paymentMethod: "STRIPE" })
+        });
+        const text = await res.text();
+        out.textContent = `HTTP ${res.status}\n${text}`;
+      } catch (err) {
+        out.textContent = `[BỊ CHẶN BỞI CORS / TRÌNH DUYỆT]\n${err.name}: ${err.message}\n\nKết luận: Origin giả mạo không được Backend cấp Access-Control-Allow-Origin và không có Bearer JWT.`;
+      }
+    }
+  </script>
+</body>
+</html>

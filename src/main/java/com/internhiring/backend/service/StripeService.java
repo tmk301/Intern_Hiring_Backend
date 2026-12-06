@@ -13,6 +13,7 @@ import com.internhiring.backend.repository.OrderRepository;
 import com.internhiring.backend.repository.ProcessedWebhookEventRepository;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
+import com.stripe.model.PaymentIntent;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -66,6 +67,13 @@ public class StripeService {
                 .putMetadata("orderCode", orderCode)
                 .putMetadata("userId", user.getId().toString())
                 .putMetadata("planId", plan.getId().toString())
+                .setPaymentIntentData(
+                        SessionCreateParams.PaymentIntentData.builder()
+                                .putMetadata("orderCode", orderCode)
+                                .putMetadata("userId", user.getId().toString())
+                                .putMetadata("planId", plan.getId().toString())
+                                .build()
+                )
                 .setSuccessUrl(successUrl)
                 .setCancelUrl(cancelUrl)
                 .addLineItem(
@@ -198,7 +206,43 @@ public class StripeService {
                     log.info("Expired order {} via Stripe webhook checkout.session.expired", order.getOrderCode());
                 }
             }));
+            return;
         }
+
+        if ("checkout.session.async_payment_failed".equals(eventType)) {
+            extractSession(event).ifPresent(session -> findOrderForSession(session).ifPresent(order -> {
+                markOrderFailed(order, session.getPaymentIntent() != null ? session.getPaymentIntent() : session.getId(),
+                        "Thanh toán bất đồng bộ thất bại qua Stripe");
+                log.info("Marked order {} as FAILED via Stripe webhook checkout.session.async_payment_failed", order.getOrderCode());
+            }));
+            return;
+        }
+
+        if ("payment_intent.payment_failed".equals(eventType)) {
+            extractPaymentIntent(event).ifPresent(paymentIntent -> findOrderForPaymentIntent(paymentIntent).ifPresent(order -> {
+                String failureMessage = paymentIntent.getLastPaymentError() != null
+                        && paymentIntent.getLastPaymentError().getMessage() != null
+                        ? paymentIntent.getLastPaymentError().getMessage()
+                        : "Thanh toán thẻ thất bại qua Stripe";
+                markOrderFailed(order, paymentIntent.getId(), failureMessage);
+                log.info("Marked order {} as FAILED via Stripe webhook payment_intent.payment_failed", order.getOrderCode());
+            }));
+        }
+    }
+
+    private void markOrderFailed(Order order, String transactionId, String reason) {
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return;
+        }
+        order.setStatus(OrderStatus.FAILED);
+        order.setCompletedAt(LocalDateTime.now());
+        if (transactionId != null && !transactionId.isBlank()) {
+            order.setTransactionId(transactionId);
+        }
+        if (reason != null && !reason.isBlank()) {
+            order.setNote(reason);
+        }
+        orderRepository.save(order);
     }
 
     /** Fulfills an order only if the paid Stripe session matches its amount, currency and plan. */
@@ -356,6 +400,28 @@ public class StripeService {
         var deserializer = event.getDataObjectDeserializer();
         if (deserializer.getObject().isPresent() && deserializer.getObject().get() instanceof Session session) {
             return Optional.of(session);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<PaymentIntent> extractPaymentIntent(Event event) {
+        var deserializer = event.getDataObjectDeserializer();
+        if (deserializer.getObject().isPresent() && deserializer.getObject().get() instanceof PaymentIntent paymentIntent) {
+            return Optional.of(paymentIntent);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Order> findOrderForPaymentIntent(PaymentIntent paymentIntent) {
+        String orderCode = paymentIntent.getMetadata() == null ? null : paymentIntent.getMetadata().get("orderCode");
+        if (orderCode != null && !orderCode.isBlank()) {
+            Optional<Order> byCode = orderRepository.findByOrderCode(orderCode);
+            if (byCode.isPresent()) {
+                return byCode;
+            }
+        }
+        if (paymentIntent.getId() != null && !paymentIntent.getId().isBlank()) {
+            return orderRepository.findByTransactionId(paymentIntent.getId());
         }
         return Optional.empty();
     }
