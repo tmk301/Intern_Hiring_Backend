@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$BaseUrl = "http://localhost:8080",
     [string]$FrontendUrl = "http://localhost:5173",
     [string]$Token = "",
@@ -6,13 +6,24 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot\_demo-ui.ps1"
 
-Write-Host "============================================================" -ForegroundColor Magenta
-Write-Host " DEMO 02: XSS & SECURITY HEADERS DEFENSE ($BaseUrl)" -ForegroundColor Magenta
-Write-Host "============================================================" -ForegroundColor Magenta
+$passed = 0
+$failed = 0
 
-# 1. Verify Security Headers on Backend response
-Write-Host "`n[1. Kiem tra HTTP Security Headers chong XSS & Clickjacking]" -ForegroundColor Cyan
+Show-DemoBanner `
+    -Title "DEMO 02 | PHÒNG CHỐNG XSS & HTTP SECURITY HEADERS (OWASP A03:2021)" `
+    -Subtitle "Kiểm tra tiêu đề bảo mật HTTP, Reflected XSS trên API và chặn giao thức javascript:" `
+    -Target $BaseUrl -DemoIp $DemoIp
+
+# 1. Security Headers
+Show-ScenarioBox `
+    -Code "HEADERS" `
+    -Name "Kiểm tra bộ HTTP Security Headers phòng chống XSS & Clickjacking" `
+    -Attack "Kiểm tra phản hồi HTTP từ máy chủ xem có thiếu CSP, nosniff hay X-Frame-Options cho phép nhúng/thực thi mã độc không." `
+    -Defense "Máy chủ bắt buộc gắn đủ 5 tiêu đề bảo mật theo khuyến nghị OWASP Secure Headers."
+
+Show-ProbeLine "GET /api/jobs?page=0&size=1"
 $resp = Invoke-WebRequest -Uri "$BaseUrl/api/jobs?page=0&size=1" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
 $requiredHeaders = @(
     "Content-Security-Policy",
@@ -24,56 +35,65 @@ $requiredHeaders = @(
 foreach ($header in $requiredHeaders) {
     $raw = $resp.Headers[$header]
     $val = if ($raw -is [System.Array]) { $raw -join ", " } else { [string]$raw }
-    if ($val) {
-        Write-Host ("  [OK] {0,-26}: {1}" -f $header, $val) -ForegroundColor Green
-    } else {
-        Write-Host ("  [MISSING] {0}" -f $header) -ForegroundColor Red
-    }
+    Show-StepResult -Ok ([bool]$val) -Detail ("{0,-25}: {1}" -f $header, $(if ($val) { $val } else { "(THIẾU)" })) -Passed ([ref]$passed) -Failed ([ref]$failed)
 }
 
-# 2. Send Reflected XSS payloads to JSON API endpoint
-Write-Host "`n[2. Gui payload Reflected XSS vao API JSON]" -ForegroundColor Cyan
+# 2. TC-SEC-06 Reflected XSS on API
+Show-ScenarioBox `
+    -Code "TC-SEC-06" `
+    -Name "Reflected XSS trên API JSON và hướng dẫn kiểm chứng trình duyệt" `
+    -Attack "Gửi thẻ <script>alert('XSS')</script> và <img src=x onerror=alert(document.cookie)> vào API tìm kiếm." `
+    -Defense "API trả về application/json kèm X-Content-Type-Options: nosniff và CSP; React trên Frontend tự mã hóa HTML đầu ra."
+
 $xssPayloads = @(
     "<script>alert('XSS')</script>",
     "<img src=x onerror=alert(document.cookie)>"
 )
 foreach ($payload in $xssPayloads) {
     $encoded = [uri]::EscapeDataString($payload)
+    Show-ProbeLine "GET /api/companies/search-by-location?keyword=$payload"
     $xssResp = Invoke-WebRequest -Uri "$BaseUrl/api/companies/search-by-location?keyword=$encoded" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
-    Write-Host "  Payload      : $payload" -ForegroundColor DarkGray
-    Write-Host "  Status       : $($xssResp.StatusCode)" -ForegroundColor Green
     $ctRaw = $xssResp.Headers['Content-Type']
     $ctVal = if ($ctRaw -is [System.Array]) { $ctRaw -join ", " } else { [string]$ctRaw }
-    Write-Host "  Content-Type : $ctVal (nosniff -> trinh duyet khong thuc thi HTML/JS)"
-    Write-Host "  Body         : $($xssResp.Content)"
+    $ok = ($xssResp.StatusCode -eq 200 -and $ctVal -like "*application/json*" -and $xssResp.Content -eq "[]")
+    Show-StepResult -Ok $ok -Detail "HTTP $($xssResp.StatusCode) | Content-Type: $ctVal | Body: $($xssResp.Content) (trình duyệt không thực thi JS)" -Passed ([ref]$passed) -Failed ([ref]$failed)
 }
 
-# 3. Test javascript: URI injection in Stripe redirect URL (when Bearer token is supplied)
-Write-Host "`n[3. Thu chen javascript:alert(1) vao successUrl cua Stripe Checkout]" -ForegroundColor Cyan
+# 3. TC-SEC-07 javascript: URI
+Show-ScenarioBox `
+    -Code "TC-SEC-07" `
+    -Name "Chặn XSS qua đường dẫn javascript: trong URL quay về sau thanh toán" `
+    -Attack "Cố chèn successUrl='javascript:alert(1)' khi khởi tạo phiên thanh toán Stripe để kích hoạt JS trên trình duyệt nạn nhân." `
+    -Defense "Bộ kiểm duyệt URL từ chối mọi giao thức ngoài http/https bằng mã HTTP 400 Bad Request."
+
 if ($Token) {
     $body = @{
         planId = 1
         successUrl = "javascript:alert(1)"
         cancelUrl = "$FrontendUrl/purchase"
     } | ConvertTo-Json
+    Show-ProbeLine "POST /api/purchases/stripe/create-checkout-session (successUrl=javascript:alert(1))"
+    $statusCode = 0
     try {
-        Invoke-WebRequest -Uri "$BaseUrl/api/purchases/stripe/create-checkout-session" `
+        $r = Invoke-WebRequest -Uri "$BaseUrl/api/purchases/stripe/create-checkout-session" `
             -Method Post `
             -Headers @{ "Authorization" = "Bearer $Token"; "X-Forwarded-For" = $DemoIp } `
             -ContentType "application/json" `
-            -Body $body -UseBasicParsing | Out-Null
-        Write-Host "  [CANH BAO] Request khong bi chan!" -ForegroundColor Red
+            -Body $body -UseBasicParsing
+        $statusCode = [int]$r.StatusCode
     } catch {
-        $statusCode = [int]$_.Exception.Response.StatusCode
-        Write-Host "  [OK] Bi chan bang HTTP $statusCode (StripeService.validateReturnUrl tu choi scheme javascript:)" -ForegroundColor Green
+        if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode }
     }
+    Show-StepResult -Ok ($statusCode -eq 400) -Detail "HTTP $statusCode | Đã chặn giao thức javascript: ngay tại tầng kiểm tra đầu vào." -Passed ([ref]$passed) -Failed ([ref]$failed)
 } else {
-    Write-Host "  (Bo qua live API vi chua truyen -Token; co the chay JUnit minh chung truc tiep:)" -ForegroundColor Yellow
-    Write-Host "  .\gradlew.bat test --tests com.internhiring.backend.service.StripeServiceTests --tests com.internhiring.backend.service.EmailServiceTests" -ForegroundColor DarkGray
+    Write-Host "   (Bỏ qua bước gọi trực tiếp vì chưa truyền -Token; kiểm thử tự động luôn chạy trong JUnit StripeServiceTests.)" -ForegroundColor Yellow
 }
 
-# 4. Browser demo URL for Frontend React auto-escaping
 $feDemoUrl = "$FrontendUrl/jobs?keyword=$([uri]::EscapeDataString("<script>alert('XSS')</script>"))"
-Write-Host "`n[4. Huong dan demo tren trinh duyet (Frontend React)]" -ForegroundColor Cyan
-Write-Host "  Mo URL: $feDemoUrl" -ForegroundColor White
-Write-Host "  Ky vong: Khong hien popup alert, chuoi payload hien thi dang text an toan." -ForegroundColor Green
+Write-Host ""
+Write-Host "   [Mở trực quan trên trình duyệt cho TC-SEC-06]" -ForegroundColor Cyan
+Write-Host "   URL     : $feDemoUrl" -ForegroundColor White
+Write-Host "   Kỳ vọng : Không bật hộp thoại alert; chuỗi <script>... chỉ hiển thị dạng văn bản an toàn." -ForegroundColor Green
+
+Show-DemoSummary -DemoName "DEMO 02 (XSS & HEADERS)" -Passed $passed -Failed $failed
+if ($failed -gt 0) { exit 1 }
