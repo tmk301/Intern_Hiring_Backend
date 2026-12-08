@@ -1,5 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://localhost:8080",
+    [string]$FrontendUrl = "http://localhost:5173",
     [string]$CandidateToken = "",
     [switch]$StepPause
 )
@@ -40,7 +41,7 @@ if ($CandidateToken) {
 $suites = @(
     @{ Name = "05 Blind SQLi & Fuzzing";         Codes = "TC-SEC-03, TC-SEC-04, TC-SEC-05"; Script = "05-hardcore-sqli-blind-and-encoding.ps1"; Args = @{ BaseUrl = $BaseUrl; DemoIp = "198.51.$runTag.1" } },
     @{ Name = "06 JWT Tampering & RBAC";         Codes = "TC-SEC-09";                       Script = "06-hardcore-auth-jwt-and-rbac.ps1";       Args = @{ BaseUrl = $BaseUrl; CandidateToken = $CandidateToken; DemoIp = "198.51.$runTag.2" } },
-    @{ Name = "07 Payment Fraud & Webhook";      Codes = "TC-PAY-08, TC-PAY-10, TC-SEC-07"; Script = "07-hardcore-payment-fraud-and-webhook.ps1"; Args = @{ BaseUrl = $BaseUrl; CandidateToken = $CandidateToken; DemoIp = "198.51.$runTag.3" } },
+    @{ Name = "07 Payment Fraud & Webhook";      Codes = "TC-PAY-08, TC-PAY-10, TC-SEC-07"; Script = "07-hardcore-payment-fraud-and-webhook.ps1"; Args = @{ BaseUrl = $BaseUrl; FrontendUrl = $FrontendUrl; CandidateToken = $CandidateToken; DemoIp = "198.51.$runTag.3" } },
     @{ Name = "08 Concurrent Flood & Traversal"; Codes = "TC-SEC-11, TC-SEC-12";            Script = "08-hardcore-concurrency-and-ratelimit.ps1"; Args = @{ BaseUrl = $BaseUrl; DemoIp = "198.51.$runTag.4" } }
 )
 

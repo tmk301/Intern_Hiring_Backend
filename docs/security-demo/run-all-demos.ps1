@@ -6,6 +6,7 @@
 )
 
 $ErrorActionPreference = "Stop"
+if ($Token) { $Token = ($Token.Trim() -replace '^(?i)Bearer\s+', '') }
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . "$scriptDir\_demo-ui.ps1"
 

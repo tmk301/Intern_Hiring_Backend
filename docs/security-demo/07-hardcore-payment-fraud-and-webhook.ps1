@@ -1,5 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://localhost:8080",
+    [string]$FrontendUrl = "http://localhost:5173",
     [string]$CandidateToken = "",
     [string]$DemoIp = "198.51.100.53"
 )
@@ -87,7 +88,7 @@ if ($CandidateToken) {
     )
     foreach ($badUrl in $badUrls) {
         Show-ProbeLine "POST /api/purchases/stripe/create-checkout-session (successUrl='$badUrl')"
-        $body = @{ planId = 1; successUrl = $badUrl; cancelUrl = "http://localhost:5173/purchase" } | ConvertTo-Json
+        $body = @{ planId = 1; successUrl = $badUrl; cancelUrl = "$($FrontendUrl.TrimEnd('/'))/purchase" } | ConvertTo-Json
         $r5 = Send-JsonPost -Uri "$BaseUrl/api/purchases/stripe/create-checkout-session" -Headers @{
             "Authorization" = "Bearer $CandidateToken"
             "X-Forwarded-For" = $DemoIp

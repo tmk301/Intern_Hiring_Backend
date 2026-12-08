@@ -5,6 +5,7 @@
 )
 
 $ErrorActionPreference = "Stop"
+if ($CandidateToken) { $CandidateToken = ($CandidateToken.Trim() -replace '^(?i)Bearer\s+', '') }
 . "$PSScriptRoot\_demo-ui.ps1"
 
 $passed = 0
