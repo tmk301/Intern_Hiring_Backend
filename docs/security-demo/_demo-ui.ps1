@@ -72,3 +72,55 @@ function Show-DemoSummary {
     Write-Host "  TỔNG KẾT $DemoName : $Passed/$total ĐẠT | $Failed LỖI" -ForegroundColor $color
     Write-Host ("─" * 74) -ForegroundColor DarkGray
 }
+
+function Invoke-SafeGetProbe {
+    param(
+        [string]$Uri,
+        [hashtable]$Headers = @{}
+    )
+    $status = 0
+    $content = ""
+    $server = ""
+    $cfRay = ""
+    $contentType = ""
+    $pageSize = ""
+
+    if ($PSVersionTable.PSVersion.Major -ge 7) {
+        $resp = Invoke-WebRequest -Uri $Uri -Method Get -Headers $Headers -TimeoutSec 20 -SkipHttpErrorCheck
+        $status = [int]$resp.StatusCode
+        $content = [string]$resp.Content
+        $server = ($resp.Headers["Server"] -join "")
+        $cfRay = ($resp.Headers["CF-RAY"] -join "")
+        $contentType = ($resp.Headers["Content-Type"] -join "")
+        $pageSize = ($resp.Headers["X-Page-Size"] -join "")
+    } else {
+        try {
+            $resp = Invoke-WebRequest -Uri $Uri -Method Get -Headers $Headers -TimeoutSec 20 -UseBasicParsing
+            $status = [int]$resp.StatusCode
+            $content = [string]$resp.Content
+            $server = ($resp.Headers["Server"] -join "")
+            $cfRay = ($resp.Headers["CF-RAY"] -join "")
+            $contentType = ($resp.Headers["Content-Type"] -join "")
+            $pageSize = ($resp.Headers["X-Page-Size"] -join "")
+        } catch {
+            $r = $_.Exception.Response
+            if ($r) {
+                $status = [int]$r.StatusCode
+                try { $server = [string]$r.Headers["Server"] } catch {}
+                try { $cfRay = [string]$r.Headers["CF-RAY"] } catch {}
+                try { $contentType = [string]$r.Headers["Content-Type"] } catch {}
+            }
+        }
+    }
+
+    $isEdgeWaf = ($status -eq 403) -and ($server -match "cloudflare" -or [bool]$cfRay) -and ($contentType -like "*text/html*")
+    return @{
+        Status      = $status
+        Content     = $content
+        Server      = $server
+        CfRay       = $cfRay
+        ContentType = $contentType
+        PageSize    = $pageSize
+        IsEdgeWaf   = $isEdgeWaf
+    }
+}

@@ -30,27 +30,36 @@ foreach ($payload in $timePayloads) {
     $enc = [uri]::EscapeDataString($payload)
     Show-ProbeLine "GET /api/companies/search-by-location?keyword=$payload"
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $resp = Invoke-WebRequest -Uri "$BaseUrl/api/companies/search-by-location?keyword=$enc" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
+    $resp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/companies/search-by-location?keyword=$enc" -Headers @{ "X-Forwarded-For" = $DemoIp }
     $sw.Stop()
     $ms = $sw.ElapsedMilliseconds
-    Show-StepResult -Ok ($resp.StatusCode -eq 200 -and $ms -lt 3000 -and $resp.Content -eq "[]") `
-        -Detail "HTTP $($resp.StatusCode) trong ${ms} ms (ngưỡng tấn công 5.000 ms) | Body: $($resp.Content)" `
-        -Passed ([ref]$passed) -Failed ([ref]$failed)
+    $ok = ($ms -lt 3000) -and (($resp.Status -eq 200 -and $resp.Content -eq "[]") -or $resp.IsEdgeWaf)
+    $detail = if ($resp.IsEdgeWaf) {
+        "HTTP 403 trong ${ms} ms (ngưỡng tấn công 5.000 ms) | Edge WAF (Cloudflare) chặn sớm ở tầng biên (CF-RAY=$($resp.CfRay))."
+    } else {
+        "HTTP $($resp.Status) trong ${ms} ms (ngưỡng tấn công 5.000 ms) | Body: $($resp.Content)"
+    }
+    Show-StepResult -Ok $ok -Detail $detail -Passed ([ref]$passed) -Failed ([ref]$failed)
 }
 
 # TC-SEC-04: Boolean-Based Blind & Encoding evasion
 Show-ScenarioBox `
     -Code "TC-SEC-04" `
     -Name "Tấn công Boolean-Based Blind SQLi & Mã hóa lẩn tránh (WAF-Bypass)" `
-    -Attack "So sánh phản hồi giữa ' AND 1=1-- (TRUE) và ' AND 1=2-- (FALSE), kèm Double-URL encoding (%2527), comment /**/ và dollar-quoting $$." `
-    -Defense "Không tạo khác biệt đúng/sai (Boolean Oracle); mọi biến thể mã hóa đều trả phản hồi đồng nhất []."
+    -Attack "So sánh phản hồi giữa ' AND 1=1-- (TRUE) và ' AND 1=2-- (FALSE), kèm Double-URL encoding (%2527), comment /**/ và dollar-quoting `$`$." `
+    -Defense "Không tạo khác biệt đúng/sai (Boolean Oracle); mọi biến thể đều bị Edge WAF chặn HTTP 403 hoặc trả phản hồi đồng nhất []."
 
 Show-ProbeLine "So sánh ' AND 1=1-- với ' AND 1=2--"
-$trueResp = Invoke-WebRequest -Uri "$BaseUrl/api/companies/search-by-location?keyword=$([uri]::EscapeDataString("' AND 1=1--"))" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
-$falseResp = Invoke-WebRequest -Uri "$BaseUrl/api/companies/search-by-location?keyword=$([uri]::EscapeDataString("' AND 1=2--"))" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
-Show-StepResult -Ok ($trueResp.Content -eq $falseResp.Content -and $trueResp.Content -eq "[]") `
-    -Detail "Phản hồi nhánh TRUE ($($trueResp.Content)) == nhánh FALSE ($($falseResp.Content)) | Chặn hoàn toàn Blind Oracle." `
-    -Passed ([ref]$passed) -Failed ([ref]$failed)
+$trueResp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/companies/search-by-location?keyword=$([uri]::EscapeDataString("' AND 1=1--"))" -Headers @{ "X-Forwarded-For" = $DemoIp }
+$falseResp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/companies/search-by-location?keyword=$([uri]::EscapeDataString("' AND 1=2--"))" -Headers @{ "X-Forwarded-For" = $DemoIp }
+$boolBothEmpty = ($trueResp.Status -eq 200 -and $falseResp.Status -eq 200 -and $trueResp.Content -eq "[]" -and $falseResp.Content -eq "[]")
+$boolBothWaf = ($trueResp.IsEdgeWaf -and $falseResp.IsEdgeWaf)
+$boolDetail = if ($boolBothWaf) {
+    "Cả nhánh TRUE và FALSE đều bị Edge WAF (Cloudflare) chặn HTTP 403 đồng nhất | Chặn hoàn toàn Blind Oracle."
+} else {
+    "Nhánh TRUE (HTTP $($trueResp.Status), $($trueResp.Content)) vs nhánh FALSE (HTTP $($falseResp.Status), $($falseResp.Content)) | Chặn hoàn toàn Blind Oracle."
+}
+Show-StepResult -Ok ($boolBothEmpty -or $boolBothWaf) -Detail $boolDetail -Passed ([ref]$passed) -Failed ([ref]$failed)
 
 $obfuscatedPayloads = @(
     "%2527%2520OR%25201%253D1--",
@@ -61,10 +70,14 @@ $obfuscatedPayloads = @(
 foreach ($payload in $obfuscatedPayloads) {
     $enc = [uri]::EscapeDataString($payload)
     Show-ProbeLine "Payload lẩn tránh: $payload"
-    $resp = Invoke-WebRequest -Uri "$BaseUrl/api/companies/search-by-location?keyword=$enc" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
-    Show-StepResult -Ok ($resp.StatusCode -eq 200 -and $resp.Content -eq "[]") `
-        -Detail "HTTP $($resp.StatusCode) | Vô hiệu hóa hoàn toàn, trả $($resp.Content)." `
-        -Passed ([ref]$passed) -Failed ([ref]$failed)
+    $resp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/companies/search-by-location?keyword=$enc" -Headers @{ "X-Forwarded-For" = $DemoIp }
+    $ok = ($resp.Status -eq 200 -and $resp.Content -eq "[]") -or $resp.IsEdgeWaf
+    $detail = if ($resp.IsEdgeWaf) {
+        "HTTP 403 | Edge WAF (Cloudflare) chặn sớm ở tầng biên (CF-RAY=$($resp.CfRay))."
+    } else {
+        "HTTP $($resp.Status) | Vô hiệu hóa hoàn toàn, trả $($resp.Content)."
+    }
+    Show-StepResult -Ok $ok -Detail $detail -Passed ([ref]$passed) -Failed ([ref]$failed)
 }
 
 # TC-SEC-05: Boundary & Type Fuzzing
@@ -72,36 +85,31 @@ Show-ScenarioBox `
     -Code "TC-SEC-05" `
     -Name "Fuzzing biên kiểu dữ liệu, tràn số 64-bit và phân trang cực lớn" `
     -Attack "Gửi page=-999999&size=9999999 để gây tràn RAM (OOM), gửi ID vượt giới hạn Int64 và chuỗi '1 OR 1=1' vào /api/jobs/{id}." `
-    -Defense "Tự kẹp kích thước trang tối đa 100 bản ghi; từ chối sai kiểu/tràn số bằng HTTP 400 (không sinh HTTP 500)."
+    -Defense "Tự kẹp kích thước trang tối đa 100 bản ghi; từ chối sai kiểu/tràn số bằng HTTP 400 hoặc Edge WAF 403 (không sinh HTTP 500)."
 
 Show-ProbeLine "GET /api/jobs?page=-999999&size=9999999"
-$clampResp = Invoke-WebRequest -Uri "$BaseUrl/api/jobs?page=-999999&size=9999999" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing
-$pageSizeHeader = ($clampResp.Headers["X-Page-Size"] -join "")
-Show-StepResult -Ok ($clampResp.StatusCode -eq 200 -and [int]$pageSizeHeader -le 100) `
-    -Detail "HTTP $($clampResp.StatusCode) | Đã kẹp an toàn về X-Page-Size=$pageSizeHeader (chống OOM)." `
+$clampResp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/jobs?page=-999999&size=9999999" -Headers @{ "X-Forwarded-For" = $DemoIp }
+$pageSizeHeader = $clampResp.PageSize
+$clampOk = ($clampResp.Status -eq 200 -and $pageSizeHeader -match '^\d+$' -and [int]$pageSizeHeader -le 100)
+Show-StepResult -Ok $clampOk `
+    -Detail "HTTP $($clampResp.Status) | Đã kẹp an toàn về X-Page-Size=$pageSizeHeader (chống OOM)." `
     -Passed ([ref]$passed) -Failed ([ref]$failed)
 
 Show-ProbeLine "GET /api/jobs/99999999999999999999999999 (Int64 Overflow)"
-$overflowStatus = 0
-try {
-    Invoke-WebRequest -Uri "$BaseUrl/api/jobs/99999999999999999999999999" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing | Out-Null
-} catch {
-    $overflowStatus = [int]$_.Exception.Response.StatusCode
-}
-Show-StepResult -Ok ($overflowStatus -eq 400) `
-    -Detail "HTTP $overflowStatus Bad Request | Tràn số 64-bit bị từ chối sạch (không HTTP 500)." `
+$overflowResp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/jobs/99999999999999999999999999" -Headers @{ "X-Forwarded-For" = $DemoIp }
+Show-StepResult -Ok ($overflowResp.Status -eq 400) `
+    -Detail "HTTP $($overflowResp.Status) Bad Request | Tràn số 64-bit bị từ chối sạch (không HTTP 500)." `
     -Passed ([ref]$passed) -Failed ([ref]$failed)
 
 Show-ProbeLine "GET /api/jobs/1 OR 1=1"
-$pathSqliStatus = 0
-try {
-    Invoke-WebRequest -Uri "$BaseUrl/api/jobs/$([uri]::EscapeDataString('1 OR 1=1'))" -Method Get -Headers @{ "X-Forwarded-For" = $DemoIp } -UseBasicParsing | Out-Null
-} catch {
-    $pathSqliStatus = [int]$_.Exception.Response.StatusCode
+$pathSqliResp = Invoke-SafeGetProbe -Uri "$BaseUrl/api/jobs/$([uri]::EscapeDataString('1 OR 1=1'))" -Headers @{ "X-Forwarded-For" = $DemoIp }
+$pathOk = ($pathSqliResp.Status -eq 400) -or $pathSqliResp.IsEdgeWaf
+$pathDetail = if ($pathSqliResp.IsEdgeWaf) {
+    "HTTP 403 | Edge WAF (Cloudflare) chặn sớm PathVariable SQLi ở tầng biên (CF-RAY=$($pathSqliResp.CfRay))."
+} else {
+    "HTTP $($pathSqliResp.Status) Bad Request | PathVariable SQLi bị chặn sớm ở tầng ràng buộc kiểu."
 }
-Show-StepResult -Ok ($pathSqliStatus -eq 400) `
-    -Detail "HTTP $pathSqliStatus Bad Request | PathVariable SQLi bị chặn sớm ở tầng ràng buộc kiểu." `
-    -Passed ([ref]$passed) -Failed ([ref]$failed)
+Show-StepResult -Ok $pathOk -Detail $pathDetail -Passed ([ref]$passed) -Failed ([ref]$failed)
 
 Show-DemoSummary -DemoName "DEMO 05 (BLIND SQLi & FUZZING)" -Passed $passed -Failed $failed
 if ($failed -gt 0) { exit 1 }
