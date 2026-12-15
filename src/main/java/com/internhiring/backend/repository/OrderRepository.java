@@ -5,10 +5,13 @@ import com.internhiring.backend.entity.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,4 +29,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByStatus(OrderStatus status);
     List<Order> findAllByStatusAndCreatedAtBefore(OrderStatus status, java.time.LocalDateTime time);
     List<Order> findAllByOrderByCreatedAtDesc();
+
+    @Modifying
+    @Query("DELETE FROM Order o WHERE o.status IN :statuses AND o.createdAt < :cutoff AND NOT EXISTS (SELECT 1 FROM UserSubscription us WHERE us.order = o)")
+    int deleteStaleUnreferencedOrders(@Param("statuses") Collection<OrderStatus> statuses, @Param("cutoff") LocalDateTime cutoff);
 }

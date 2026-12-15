@@ -85,8 +85,12 @@ public class StripeService {
                                                 .setUnitAmount(plan.getPrice())
                                                 .setProductData(
                                                         SessionCreateParams.LineItem.PriceData.ProductData.builder()
-                                                                .setName("InternHiring Member - " + plan.getName())
-                                                                .setDescription("Gói thành viên " + plan.getDurationDays() + " ngày với quyền lợi đặc quyền")
+                                                                .setName((plan.getTargetRole() == com.internhiring.backend.entity.Role.RECRUITER
+                                                                        ? "InternHiring Đối tác - "
+                                                                        : "InternHiring Hội viên - ") + plan.getName())
+                                                                .setDescription(plan.getDescription() != null && !plan.getDescription().isBlank()
+                                                                        ? plan.getDescription()
+                                                                        : "Gói đăng ký " + plan.getDurationDays() + " ngày trên InternHiring")
                                                                 .build()
                                                 )
                                                 .build()
@@ -352,6 +356,7 @@ public class StripeService {
         if (!plan.isActive()) {
             throw new IllegalArgumentException("Gói đăng ký hiện không khả dụng");
         }
+        PurchaseService.assertRoleMatchesPlan(user, plan);
 
         Optional<Order> existingPending = orderRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
                 user.getId(), OrderStatus.PENDING);

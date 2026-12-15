@@ -17,14 +17,19 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final int MAX_BUCKETS = 10_000;
+    private static final int DEFAULT_MICRO_TASK_SUBMIT_MAX_REQUESTS = 10;
 
     private final boolean enabled;
     private final long windowMillis;
     private final int authMaxRequests;
     private final int purchaseMaxRequests;
     private final int apiMaxRequests;
+    private final int microTaskSubmitMaxRequests;
     private final Clock clock;
     private final ConcurrentHashMap<String, WindowCounter> buckets = new ConcurrentHashMap<>();
+
+    @Value("${app.test-mode:false}")
+    private boolean testMode;
 
     @Autowired
     public RateLimitingFilter(
@@ -32,8 +37,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             @Value("${security.rate-limit.window-seconds:60}") long windowSeconds,
             @Value("${security.rate-limit.auth-max-requests:30}") int authMaxRequests,
             @Value("${security.rate-limit.purchase-max-requests:20}") int purchaseMaxRequests,
-            @Value("${security.rate-limit.api-max-requests:120}") int apiMaxRequests) {
-        this(enabled, windowSeconds, authMaxRequests, purchaseMaxRequests, apiMaxRequests, Clock.systemUTC());
+            @Value("${security.rate-limit.api-max-requests:120}") int apiMaxRequests,
+            @Value("${security.rate-limit.micro-task-submit-max-requests:10}") int microTaskSubmitMaxRequests) {
+        this(enabled, windowSeconds, authMaxRequests, purchaseMaxRequests, apiMaxRequests,
+                microTaskSubmitMaxRequests, Clock.systemUTC());
     }
 
     RateLimitingFilter(
@@ -43,11 +50,24 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             int purchaseMaxRequests,
             int apiMaxRequests,
             Clock clock) {
+        this(enabled, windowSeconds, authMaxRequests, purchaseMaxRequests, apiMaxRequests,
+                DEFAULT_MICRO_TASK_SUBMIT_MAX_REQUESTS, clock);
+    }
+
+    RateLimitingFilter(
+            boolean enabled,
+            long windowSeconds,
+            int authMaxRequests,
+            int purchaseMaxRequests,
+            int apiMaxRequests,
+            int microTaskSubmitMaxRequests,
+            Clock clock) {
         this.enabled = enabled;
         this.windowMillis = Math.max(1L, windowSeconds) * 1000L;
         this.authMaxRequests = Math.max(1, authMaxRequests);
         this.purchaseMaxRequests = Math.max(1, purchaseMaxRequests);
         this.apiMaxRequests = Math.max(1, apiMaxRequests);
+        this.microTaskSubmitMaxRequests = Math.max(1, microTaskSubmitMaxRequests);
         this.clock = clock;
     }
 
@@ -75,7 +95,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
         response.setHeader("X-RateLimit-Remaining", String.valueOf(decision.remaining()));
 
-        if (!decision.allowed()) {
+        if (!decision.allowed() && !testMode) {
             long retryAfterSeconds = Math.max(1L, (decision.resetAtMillis() - now + 999L) / 1000L);
             response.setStatus(429);
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
@@ -103,6 +123,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path != null && path.startsWith("/api/purchases/")) {
             return BucketTier.PURCHASE;
         }
+        if (path != null
+                && path.startsWith("/api/candidates/jobs/")
+                && path.endsWith("/micro-task/submit")) {
+            return BucketTier.MICRO_TASK_SUBMIT;
+        }
         return BucketTier.API;
     }
 
@@ -110,6 +135,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         return switch (tier) {
             case AUTH -> authMaxRequests;
             case PURCHASE -> purchaseMaxRequests;
+            case MICRO_TASK_SUBMIT -> microTaskSubmitMaxRequests;
             case API -> apiMaxRequests;
         };
     }
@@ -143,6 +169,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private enum BucketTier {
         AUTH,
         PURCHASE,
+        MICRO_TASK_SUBMIT,
         API
     }
 

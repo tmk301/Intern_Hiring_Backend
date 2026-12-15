@@ -94,6 +94,19 @@ public class Job {
     @Column(name = "favorite_count", nullable = false, columnDefinition = "bigint default 0")
     private long favoriteCount = 0;
 
+    @Column(name = "sla_days", nullable = false, columnDefinition = "integer default 7")
+    private int slaDays = 7;
+
+    @Column(name = "blind_mode_enabled", nullable = false, columnDefinition = "boolean default false")
+    private boolean blindModeEnabled = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "blind_screening_mode", nullable = false, length = 32)
+    private BlindScreeningMode blindScreeningMode = BlindScreeningMode.STANDARD_CV;
+
+    @Column(name = "evaluation_focus_tags", columnDefinition = "TEXT")
+    private String evaluationFocusTags;
+
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
@@ -104,4 +117,11 @@ public class Job {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public BlindScreeningMode resolveEffectiveBlindScreeningMode() {
+        if (blindScreeningMode != null && blindScreeningMode != BlindScreeningMode.STANDARD_CV) {
+            return blindScreeningMode;
+        }
+        return blindModeEnabled ? BlindScreeningMode.MICRO_TASK : BlindScreeningMode.STANDARD_CV;
+    }
 }

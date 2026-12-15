@@ -1,8 +1,13 @@
 package com.internhiring.backend.entity;
 
 public enum JobApplicationStatus {
+    IN_PROGRESS,
+    AWAITING_DEFENSE,
+    BLIND_REVIEW,
     PENDING,
-    // REVIEWED,
+    OVERDUE,
+    SHORTLISTED,
     ACCEPTED,
-    REJECTED
+    REJECTED,
+    EXPIRED_NO_RESPONSE
 }

@@ -37,6 +37,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/checkout")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<OrderResponse> checkout(
             @AuthenticationPrincipal UserDetails userDetails,
             @Valid @RequestBody CreateOrderRequest request) {
@@ -45,6 +46,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/simulate-payment")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<OrderResponse> simulatePayment(
             @AuthenticationPrincipal UserDetails userDetails,
             @Valid @RequestBody SimulatePaymentRequest request) {
@@ -58,6 +60,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/stripe/create-checkout-session")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<com.internhiring.backend.dto.StripeSessionResponse> createStripeCheckoutSession(
             @AuthenticationPrincipal UserDetails userDetails,
             @Valid @RequestBody com.internhiring.backend.dto.CreateStripeSessionRequest request) throws com.stripe.exception.StripeException {
@@ -66,6 +69,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/stripe/verify-session")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<OrderResponse> verifyStripeSession(
             @AuthenticationPrincipal UserDetails userDetails,
             @Valid @RequestBody com.internhiring.backend.dto.VerifyStripeSessionRequest request) throws com.stripe.exception.StripeException {
@@ -82,6 +86,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/{orderCode}/cancel")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<OrderResponse> cancelOrder(
             @AuthenticationPrincipal UserDetails userDetails,
             @org.springframework.web.bind.annotation.PathVariable String orderCode) {
@@ -90,6 +95,7 @@ public class PurchaseController {
     }
 
     @GetMapping("/my-orders")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<List<OrderResponse>> getMyOrders(
             @AuthenticationPrincipal UserDetails userDetails) {
         User user = getAuthenticatedUser(userDetails);
@@ -97,6 +103,7 @@ public class PurchaseController {
     }
 
     @GetMapping("/my-subscription")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITER')")
     public ResponseEntity<UserSubscriptionResponse> getMySubscription(
             @AuthenticationPrincipal UserDetails userDetails) {
         User user = getAuthenticatedUser(userDetails);

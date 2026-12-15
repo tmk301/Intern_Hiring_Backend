@@ -1,5 +1,6 @@
 package com.internhiring.backend.dto;
 
+import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.SubscriptionStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,7 @@ public class UserSubscriptionResponse {
     private String planCode;
     private String planName;
     private String billingCycle;
+    private Role targetRole;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private SubscriptionStatus status;

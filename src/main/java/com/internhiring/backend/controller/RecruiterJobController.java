@@ -1,5 +1,9 @@
 package com.internhiring.backend.controller;
 
+import com.internhiring.backend.dto.AiJobDraftRequest;
+import com.internhiring.backend.dto.AiJobDraftResponse;
+import com.internhiring.backend.dto.AiMicroTaskDraftRequest;
+import com.internhiring.backend.dto.AiMicroTaskDraftResponse;
 import com.internhiring.backend.dto.JobChangeLogResponse;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
@@ -7,6 +11,7 @@ import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
+import com.internhiring.backend.service.HiringStudioAiService;
 import com.internhiring.backend.service.RecruiterJobService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +43,7 @@ public class RecruiterJobController {
 
     private final RecruiterJobService recruiterJobService;
     private final UserRepository userRepository;
+    private final HiringStudioAiService hiringStudioAiService;
 
     @GetMapping
     public ResponseEntity<List<RecruiterJobResponse>> listJobs(
@@ -55,6 +61,20 @@ public class RecruiterJobController {
                 .header("X-Page", String.valueOf(result.getNumber()))
                 .header("X-Page-Size", String.valueOf(result.getSize()))
                 .body(result.getContent());
+    }
+
+    @PostMapping("/ai-draft")
+    public AiJobDraftResponse generateAiDraft(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AiJobDraftRequest request) {
+        return hiringStudioAiService.generateDraftForRecruiter(currentUser(principal), request);
+    }
+
+    @PostMapping("/ai-micro-task")
+    public AiMicroTaskDraftResponse generateAiMicroTask(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AiMicroTaskDraftRequest request) {
+        return hiringStudioAiService.generateMicroTaskDraft(currentUser(principal), request);
     }
 
     @PostMapping

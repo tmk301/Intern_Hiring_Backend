@@ -41,31 +41,68 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     Optional<Job> findByIdAndRecruiterId(Long id, Long recruiterId);
 
+    long countByRecruiterIdAndHiddenFalseAndDeletedAtIsNull(Long recruiterId);
+
     List<Job> findByDeletedAtIsNullOrderByCreatedAtDesc();
 
     Page<Job> findByDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
 
     List<Job> findByDeletedAtIsNullAndHiddenFalseAndStatusOrderByCreatedAtDesc(JobStatus status);
 
-    @Query("""
-            select j from Job j
-            where j.deletedAt is null
-              and j.hidden = false
-              and j.status = :status
-              and (j.applicationDeadline is null or j.applicationDeadline >= :today)
-            order by j.createdAt desc
-            """)
+    @Query(
+            value = """
+                    select j from Job j
+                    left join Company c on c.recruiter = j.recruiter
+                    where j.deletedAt is null
+                      and j.hidden = false
+                      and j.status = :status
+                      and (j.applicationDeadline is null or j.applicationDeadline >= :today)
+                    order by
+                      case
+                        when c.postingBlockedBySla = true then 4
+                        when j.blindModeEnabled = true
+                             and (c.id is null or c.slaTotalEvaluated = 0 or (c.slaOnTimeCount * 100) >= (c.slaTotalEvaluated * 80)) then 1
+                        when (c.id is null or c.slaTotalEvaluated = 0 or (c.slaOnTimeCount * 100) >= (c.slaTotalEvaluated * 80)) then 2
+                        else 3
+                      end asc,
+                      j.createdAt desc,
+                      j.id desc
+                    """,
+            countQuery = """
+                    select count(j) from Job j
+                    where j.deletedAt is null
+                      and j.hidden = false
+                      and j.status = :status
+                      and (j.applicationDeadline is null or j.applicationDeadline >= :today)
+                    """
+    )
     Page<Job> findAvailablePublicJobs(@Param("status") JobStatus status, @Param("today") LocalDate today, Pageable pageable);
 
-    @Query("""
-            select j from Job j
-            where j.deletedAt is null
-              and j.hidden = false
-              and j.status = :status
-              and (j.applicationDeadline is null or j.applicationDeadline >= :today)
-              and (j.viewCount > :minViews or j.favoriteCount > :minFavorites)
-            order by j.favoriteCount desc, j.viewCount desc, j.createdAt desc
-            """)
+    @Query(
+            value = """
+                    select j from Job j
+                    left join Company c on c.recruiter = j.recruiter
+                    where j.deletedAt is null
+                      and j.hidden = false
+                      and j.status = :status
+                      and (j.applicationDeadline is null or j.applicationDeadline >= :today)
+                      and (j.viewCount > :minViews or j.favoriteCount > :minFavorites)
+                    order by
+                      case when c.postingBlockedBySla = true then 1 else 0 end asc,
+                      j.favoriteCount desc,
+                      j.viewCount desc,
+                      j.createdAt desc,
+                      j.id desc
+                    """,
+            countQuery = """
+                    select count(j) from Job j
+                    where j.deletedAt is null
+                      and j.hidden = false
+                      and j.status = :status
+                      and (j.applicationDeadline is null or j.applicationDeadline >= :today)
+                      and (j.viewCount > :minViews or j.favoriteCount > :minFavorites)
+                    """
+    )
     Page<Job> findFeaturedJobs(
             @Param("status") JobStatus status,
             @Param("today") LocalDate today,

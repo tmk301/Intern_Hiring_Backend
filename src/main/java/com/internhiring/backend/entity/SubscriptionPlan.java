@@ -49,6 +49,11 @@ public class SubscriptionPlan {
     private Integer durationDays;
 
     @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_role", nullable = false, length = 20)
+    private Role targetRole = Role.CANDIDATE;
+
+    @Builder.Default
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 

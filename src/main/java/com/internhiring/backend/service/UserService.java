@@ -6,6 +6,7 @@ import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.UserNotFoundException;
 import com.internhiring.backend.repository.UserRepository;
+import com.internhiring.backend.util.Translator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -54,8 +55,14 @@ public class UserService {
                 user.setGender(request.getGender());
             if (request.getDob() != null)
                 user.setDob(request.getDob());
-            if (request.getCvList() != null)
+            if (request.getCvList() != null) {
+                int maxCvs = user.hasActiveMembership() ? 10 : 3;
+                int currentSize = user.getCvList() == null ? 0 : user.getCvList().size();
+                if (request.getCvList().size() > maxCvs && request.getCvList().size() > currentSize) {
+                    throw new IllegalArgumentException(Translator.toLocale("error.cv_quota_exceeded", new Object[]{maxCvs}));
+                }
                 user.setCvList(request.getCvList());
+            }
             if (request.getThemeColor() != null)
                 user.setThemeColor(request.getThemeColor());
             if (request.getEmailNotificationsEnabled() != null)

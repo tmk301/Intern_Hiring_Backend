@@ -7,5 +7,6 @@ public enum CategoryKey {
     DISTRICTS,
     WARDS,
     COMPANIES,
-    CURRENCIES
+    CURRENCIES,
+    REJECTION_REASONS
 }

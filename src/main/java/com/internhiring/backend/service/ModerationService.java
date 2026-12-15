@@ -1,12 +1,16 @@
 package com.internhiring.backend.service;
 
+import com.internhiring.backend.dto.MicroTaskResponse;
 import com.internhiring.backend.dto.ModeratorJobResponse;
+import com.internhiring.backend.dto.RecruiterJobResponse;
 import com.internhiring.backend.entity.Job;
+import com.internhiring.backend.entity.JobMicroTask;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.User;
+import com.internhiring.backend.repository.JobMicroTaskRepository;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -16,9 +20,12 @@ import org.springframework.web.server.ResponseStatusException;
 import com.internhiring.backend.util.Translator;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class ModerationService {
 
     private static final JobStatus STATUS_PENDING_REVIEW = JobStatus.PENDING;
@@ -26,19 +33,38 @@ public class ModerationService {
     private final JobRepository jobRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final JobMicroTaskRepository jobMicroTaskRepository;
+
+    @Autowired
+    public ModerationService(
+            JobRepository jobRepository,
+            UserRepository userRepository,
+            NotificationService notificationService,
+            JobMicroTaskRepository jobMicroTaskRepository) {
+        this.jobRepository = jobRepository;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+        this.jobMicroTaskRepository = jobMicroTaskRepository;
+    }
+
+    public ModerationService(
+            JobRepository jobRepository,
+            UserRepository userRepository,
+            NotificationService notificationService) {
+        this(jobRepository, userRepository, notificationService, null);
+    }
 
     @Transactional(readOnly = true)
     public Page<ModeratorJobResponse> getPendingJobs(Pageable pageable) {
-        return jobRepository
-                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW, pageable)
-                .map(this::toModeratorJobResponse);
+        Page<Job> jobs = jobRepository
+                .findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(STATUS_PENDING_REVIEW, pageable);
+        return mapToModeratorResponses(jobs);
     }
 
     @Transactional(readOnly = true)
     public Page<ModeratorJobResponse> getAllJobs(Pageable pageable) {
-        return jobRepository
-                .findAllByOrderByCreatedAtDesc(pageable)
-                .map(this::toModeratorJobResponse);
+        Page<Job> jobs = jobRepository.findAllByOrderByCreatedAtDesc(pageable);
+        return mapToModeratorResponses(jobs);
     }
 
     @Transactional(readOnly = true)
@@ -171,7 +197,40 @@ public class ModerationService {
                         "Khong tim thay JD"));
     }
 
+    private Page<ModeratorJobResponse> mapToModeratorResponses(Page<Job> jobs) {
+        Map<Long, JobMicroTask> microTasksByJobId = loadMicroTasksByJobId(jobs.getContent());
+        return jobs.map(job -> toModeratorJobResponse(job, microTasksByJobId.get(job.getId())));
+    }
+
+    private Map<Long, JobMicroTask> loadMicroTasksByJobId(List<Job> jobs) {
+        if (jobMicroTaskRepository == null || jobs == null || jobs.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> jobIds = jobs.stream()
+                .map(Job::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (jobIds.isEmpty()) {
+            return Map.of();
+        }
+        return jobMicroTaskRepository.findByJobIdIn(jobIds).stream()
+                .filter(task -> task.getJob() != null && task.getJob().getId() != null)
+                .collect(Collectors.toMap(
+                        task -> task.getJob().getId(),
+                        task -> task,
+                        (existing, replacement) -> existing
+                ));
+    }
+
     private ModeratorJobResponse toModeratorJobResponse(Job job) {
+        JobMicroTask microTask = (jobMicroTaskRepository != null && job.getId() != null)
+                ? jobMicroTaskRepository.findByJobId(job.getId()).orElse(null)
+                : null;
+        return toModeratorJobResponse(job, microTask);
+    }
+
+    private ModeratorJobResponse toModeratorJobResponse(Job job, JobMicroTask microTask) {
         User recruiter = job.getRecruiter();
 
         return new ModeratorJobResponse(
@@ -195,7 +254,12 @@ public class ModerationService {
                 job.getEmployerEmail(),
                 job.getCreatedAt(),
                 job.getUpdatedAt(),
-                job.getDeletedAt()
+                job.getDeletedAt(),
+                job.getSlaDays(),
+                job.isBlindModeEnabled(),
+                MicroTaskResponse.from(microTask),
+                job.resolveEffectiveBlindScreeningMode(),
+                RecruiterJobResponse.parseFocusTags(job.getEvaluationFocusTags())
         );
     }
 

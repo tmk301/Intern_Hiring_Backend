@@ -1,6 +1,7 @@
 package com.internhiring.backend.dto;
 
 import com.internhiring.backend.entity.BillingCycle;
+import com.internhiring.backend.entity.Role;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,4 +19,5 @@ public class SubscriptionPlanResponse {
     private Long price;
     private BillingCycle billingCycle;
     private Integer durationDays;
+    private Role targetRole;
 }

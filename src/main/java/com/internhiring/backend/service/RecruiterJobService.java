@@ -3,20 +3,24 @@ package com.internhiring.backend.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.internhiring.backend.dto.JobChangeLogResponse;
+import com.internhiring.backend.dto.MicroTaskRequest;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
+import com.internhiring.backend.entity.BlindScreeningMode;
 import com.internhiring.backend.entity.Company;
 import com.internhiring.backend.entity.Job;
 import com.internhiring.backend.entity.JobChangeLog;
+import com.internhiring.backend.entity.JobMicroTask;
 import com.internhiring.backend.entity.JobStatus;
 import com.internhiring.backend.entity.Role;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.exception.ResourceNotFoundException;
 import com.internhiring.backend.repository.CompanyRepository;
 import com.internhiring.backend.repository.JobChangeLogRepository;
+import com.internhiring.backend.repository.JobMicroTaskRepository;
 import com.internhiring.backend.repository.JobRepository;
 import com.internhiring.backend.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,6 +32,7 @@ import com.internhiring.backend.util.Translator;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,7 +40,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
-@RequiredArgsConstructor
 public class RecruiterJobService {
 
     private final JobRepository jobRepository;
@@ -43,30 +47,102 @@ public class RecruiterJobService {
     private final CompanyRepository companyRepository;
     private final NotificationService notificationService;
     private final UserRepository userRepository;
+    private final SlaMetricsService slaMetricsService;
+    private final JobMicroTaskRepository jobMicroTaskRepository;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    @Autowired
+    public RecruiterJobService(
+            JobRepository jobRepository,
+            JobChangeLogRepository jobChangeLogRepository,
+            CompanyRepository companyRepository,
+            NotificationService notificationService,
+            UserRepository userRepository,
+            SlaMetricsService slaMetricsService,
+            JobMicroTaskRepository jobMicroTaskRepository) {
+        this.jobRepository = jobRepository;
+        this.jobChangeLogRepository = jobChangeLogRepository;
+        this.companyRepository = companyRepository;
+        this.notificationService = notificationService;
+        this.userRepository = userRepository;
+        this.slaMetricsService = slaMetricsService;
+        this.jobMicroTaskRepository = jobMicroTaskRepository;
+    }
+
+    public RecruiterJobService(
+            JobRepository jobRepository,
+            JobChangeLogRepository jobChangeLogRepository,
+            CompanyRepository companyRepository,
+            NotificationService notificationService,
+            UserRepository userRepository,
+            SlaMetricsService slaMetricsService) {
+        this(jobRepository, jobChangeLogRepository, companyRepository, notificationService,
+                userRepository, slaMetricsService, null);
+    }
+
+    public RecruiterJobService(
+            JobRepository jobRepository,
+            JobChangeLogRepository jobChangeLogRepository,
+            CompanyRepository companyRepository,
+            NotificationService notificationService,
+            UserRepository userRepository) {
+        this(jobRepository, jobChangeLogRepository, companyRepository, notificationService,
+                userRepository, null, null);
+    }
+
+    public static final int FREE_ACTIVE_VISIBLE_JOB_LIMIT = 3;
 
     @Transactional(readOnly = true)
     public Page<RecruiterJobResponse> listJobs(User recruiter, boolean includeTrash, Pageable pageable) {
         Page<Job> jobs = includeTrash
                 ? jobRepository.findByRecruiterIdOrderByCreatedAtDesc(recruiter.getId(), pageable)
                 : jobRepository.findByRecruiterIdAndDeletedAtIsNullOrderByCreatedAtDesc(recruiter.getId(), pageable);
-        return jobs.map(RecruiterJobResponse::from);
+        Map<Long, JobMicroTask> microTasksByJobId = loadMicroTasksByJobId(jobs.getContent());
+        return jobs.map(job -> RecruiterJobResponse.from(job, microTasksByJobId.get(job.getId())));
     }
 
     @Transactional
     public RecruiterJobResponse createJob(User recruiter, RecruiterJobRequest request) {
+        if (request.applicationDeadline() != null && request.applicationDeadline().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Application deadline cannot be in the past");
+        }
+
+        Company company = findApprovedCompany(recruiter);
+        if (slaMetricsService != null) {
+            slaMetricsService.assertPostingNotBlocked(recruiter.getId(), company);
+        }
+        assertActiveVisibleJobQuota(recruiter);
+
         Job job = new Job();
         job.setRecruiter(recruiter);
-        applyRequest(job, recruiter, request);
+        applyRequest(job, recruiter, company, request);
 
-        job.setStatus(moderationStatus(recruiter, job));
+        MicroTaskRequest microTaskRequest = request.microTask();
+        if (microTaskRequest != null) {
+            validateMicroTaskRequest(microTaskRequest);
+        }
+        if (job.resolveEffectiveBlindScreeningMode() == BlindScreeningMode.MICRO_TASK
+                && jobMicroTaskRepository != null
+                && microTaskRequest == null) {
+            throw new IllegalArgumentException(Translator.toLocale("error.micro_task_required"));
+        }
+
+        job.setStatus(moderationStatus(recruiter, job, microTaskRequest));
 
         job.setHidden(false);
         job.setDeletedAt(null);
 
         Job savedJob = jobRepository.save(job);
+        JobMicroTask savedMicroTask = null;
+        if (jobMicroTaskRepository != null && microTaskRequest != null) {
+            JobMicroTask microTask = new JobMicroTask();
+            microTask.setJob(savedJob);
+            applyMicroTaskRequest(microTask, microTaskRequest);
+            JobMicroTask persisted = jobMicroTaskRepository.save(microTask);
+            savedMicroTask = persisted != null ? persisted : microTask;
+        }
         notifyJobCreated(recruiter, savedJob);
-        return RecruiterJobResponse.from(savedJob);
+        return RecruiterJobResponse.from(savedJob, savedMicroTask);
     }
 
     private void notifyJobCreated(User recruiter, Job job) {
@@ -111,9 +187,44 @@ public class RecruiterJobService {
     }
 
     /** Trusted recruiters publish directly unless the content trips the blacklist; violating blacklist revokes trust. */
-    private JobStatus moderationStatus(User recruiter, Job job) {
+    private JobStatus moderationStatus(User recruiter, Job job, MicroTaskRequest microTaskRequest) {
+        return moderationStatus(
+                recruiter,
+                job,
+                microTaskRequest != null ? microTaskRequest.title() : null,
+                microTaskRequest != null ? microTaskRequest.prompt() : null,
+                microTaskRequest != null ? microTaskRequest.fallbackDefenseQuestion() : null,
+                microTaskRequest != null ? microTaskRequest.starterCode() : null,
+                microTaskRequest != null ? microTaskRequest.evaluationRubric() : null);
+    }
+
+    private JobStatus moderationStatus(User recruiter, Job job, JobMicroTask microTask) {
+        return moderationStatus(
+                recruiter,
+                job,
+                microTask != null ? microTask.getTitle() : null,
+                microTask != null ? microTask.getPrompt() : null,
+                microTask != null ? microTask.getFallbackDefenseQuestion() : null,
+                microTask != null ? microTask.getStarterCode() : null,
+                microTask != null ? microTask.getEvaluationRubric() : null);
+    }
+
+    private JobStatus moderationStatus(
+            User recruiter,
+            Job job,
+            String microTaskTitle,
+            String microTaskPrompt,
+            String microTaskFallbackDefenseQuestion,
+            String microTaskStarterCode,
+            String microTaskEvaluationRubric) {
         boolean hasBlacklistedKeywords = containsBlacklistedKeywords(job.getTitle())
-                || containsBlacklistedKeywords(job.getDescription());
+                || containsBlacklistedKeywords(job.getDescription())
+                || containsBlacklistedKeywords(job.getEvaluationFocusTags())
+                || containsBlacklistedKeywords(microTaskTitle)
+                || containsBlacklistedKeywords(microTaskPrompt)
+                || containsBlacklistedKeywords(microTaskFallbackDefenseQuestion)
+                || containsBlacklistedKeywords(microTaskStarterCode)
+                || containsBlacklistedKeywords(microTaskEvaluationRubric);
         if (hasBlacklistedKeywords && recruiter.isTrusted()) {
             recruiter.setTrusted(false);
             userRepository.save(recruiter);
@@ -127,18 +238,43 @@ public class RecruiterJobService {
         if (!hidden && job.isHiddenByModerator()) {
             throw new AccessDeniedException("Job was hidden by a moderator and cannot be unhidden");
         }
+        if (!hidden && job.isHidden()) {
+            assertActiveVisibleJobQuota(recruiter);
+        }
         job.setHidden(hidden);
-        return RecruiterJobResponse.from(jobRepository.save(job));
+        Job savedJob = jobRepository.save(job);
+        return RecruiterJobResponse.from(savedJob, findMicroTask(savedJob.getId()));
     }
 
     @Transactional
     public RecruiterJobResponse updateJob(User recruiter, Long id, RecruiterJobRequest request) {
         Job job = findOwnJob(recruiter, id);
         LocalDate previousDeadline = job.getApplicationDeadline();
-        Map<String, Object> previousData = snapshotJob(job);
+        JobMicroTask existingMicroTask = findMicroTask(job.getId());
+        Map<String, Object> previousData = snapshotJob(job, existingMicroTask);
 
         applyRequest(job, recruiter, request);
         job.setDeletedAt(null);
+
+        MicroTaskRequest microTaskRequest = request.microTask();
+        if (microTaskRequest != null) {
+            validateMicroTaskRequest(microTaskRequest);
+        }
+        if (job.resolveEffectiveBlindScreeningMode() == BlindScreeningMode.MICRO_TASK
+                && jobMicroTaskRepository != null
+                && microTaskRequest == null
+                && existingMicroTask == null) {
+            throw new IllegalArgumentException(Translator.toLocale("error.micro_task_required"));
+        }
+
+        JobMicroTask updatedMicroTask = existingMicroTask;
+        if (jobMicroTaskRepository != null && microTaskRequest != null) {
+            JobMicroTask targetMicroTask = existingMicroTask != null ? existingMicroTask : new JobMicroTask();
+            targetMicroTask.setJob(job);
+            applyMicroTaskRequest(targetMicroTask, microTaskRequest);
+            JobMicroTask persisted = jobMicroTaskRepository.save(targetMicroTask);
+            updatedMicroTask = persisted != null ? persisted : targetMicroTask;
+        }
 
         // Extending an expired deadline unhides the job unless a moderator explicitly hid it.
         boolean wasExpired = previousDeadline != null && previousDeadline.isBefore(LocalDate.now());
@@ -147,19 +283,21 @@ public class RecruiterJobService {
             job.setHidden(false);
         }
 
-        Map<String, Object> newData = snapshotJob(job);
+        Map<String, Object> newData = snapshotJob(job, updatedMicroTask);
         List<String> changedFields = changedFields(previousData, newData);
         if (!changedFields.isEmpty()) {
             saveChangeLog(job, recruiter, previousData, newData, changedFields);
             // Edited content is re-moderated so an approved job cannot be swapped for unreviewed content.
             JobStatus previousStatus = job.getStatus();
-            job.setStatus(moderationStatus(recruiter, job));
+            job.setStatus(updatedMicroTask != null
+                    ? moderationStatus(recruiter, job, updatedMicroTask)
+                    : moderationStatus(recruiter, job, microTaskRequest));
             if (previousStatus != job.getStatus() && job.getStatus() == JobStatus.PENDING) {
                 notifyJobCreated(recruiter, job);
             }
         }
 
-        return RecruiterJobResponse.from(jobRepository.save(job));
+        return RecruiterJobResponse.from(jobRepository.save(job), updatedMicroTask);
     }
 
     @Transactional(readOnly = true)
@@ -182,8 +320,22 @@ public class RecruiterJobService {
     public RecruiterJobResponse restoreJob(User recruiter, Long id) {
         Job job = jobRepository.findByIdAndRecruiterId(id, recruiter.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+        if (job.getDeletedAt() != null && !job.isHidden()) {
+            assertActiveVisibleJobQuota(recruiter);
+        }
         job.setDeletedAt(null);
-        return RecruiterJobResponse.from(jobRepository.save(job));
+        Job savedJob = jobRepository.save(job);
+        return RecruiterJobResponse.from(savedJob, findMicroTask(savedJob.getId()));
+    }
+
+    private void assertActiveVisibleJobQuota(User recruiter) {
+        if (recruiter == null || recruiter.hasActiveMembership()) {
+            return;
+        }
+        long activeVisible = jobRepository.countByRecruiterIdAndHiddenFalseAndDeletedAtIsNull(recruiter.getId());
+        if (activeVisible >= FREE_ACTIVE_VISIBLE_JOB_LIMIT) {
+            throw new IllegalArgumentException(Translator.toLocale("error.recruiter_job_quota_exceeded"));
+        }
     }
 
     private Job findOwnJob(User recruiter, Long id) {
@@ -201,18 +353,82 @@ public class RecruiterJobService {
         jobChangeLogRepository.save(log);
     }
 
-    private Map<String, Object> snapshotJob(Job job) {
-        return Map.of(
-                "title", valueOrEmpty(job.getTitle()),
-                "location", valueOrEmpty(job.getLocation()),
-                "type", valueOrEmpty(job.getType()),
-                "salary", valueOrEmpty(job.getSalary()),
-                "currency", valueOrEmpty(job.getCurrency()),
-                "mode", valueOrEmpty(job.getMode()),
-                "experience", valueOrEmpty(job.getExperience()),
-                "applicationDeadline", job.getApplicationDeadline() == null ? "" : job.getApplicationDeadline().toString(),
-                "description", valueOrEmpty(job.getDescription())
-        );
+    private Map<String, Object> snapshotJob(Job job, JobMicroTask microTask) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("title", valueOrEmpty(job.getTitle()));
+        snapshot.put("location", valueOrEmpty(job.getLocation()));
+        snapshot.put("type", valueOrEmpty(job.getType()));
+        snapshot.put("salary", valueOrEmpty(job.getSalary()));
+        snapshot.put("currency", valueOrEmpty(job.getCurrency()));
+        snapshot.put("mode", valueOrEmpty(job.getMode()));
+        snapshot.put("experience", valueOrEmpty(job.getExperience()));
+        snapshot.put("applicationDeadline", job.getApplicationDeadline() == null ? "" : job.getApplicationDeadline().toString());
+        snapshot.put("description", valueOrEmpty(job.getDescription()));
+        snapshot.put("slaDays", job.getSlaDays());
+        snapshot.put("blindModeEnabled", job.isBlindModeEnabled());
+        snapshot.put("blindScreeningMode", job.resolveEffectiveBlindScreeningMode().name());
+        snapshot.put("evaluationFocusTags", valueOrEmpty(job.getEvaluationFocusTags()));
+        snapshot.put("microTaskTitle", microTask == null ? "" : valueOrEmpty(microTask.getTitle()));
+        snapshot.put("microTaskPrompt", microTask == null ? "" : valueOrEmpty(microTask.getPrompt()));
+        snapshot.put("microTaskFormat", microTask == null || microTask.getTaskFormat() == null ? "" : microTask.getTaskFormat().name());
+        snapshot.put("microTaskCodeLanguage", microTask == null ? "" : valueOrEmpty(microTask.getCodeLanguage()));
+        snapshot.put("microTaskStarterCode", microTask == null ? "" : valueOrEmpty(microTask.getStarterCode()));
+        snapshot.put("microTaskDurationMinutes", microTask == null ? 0 : microTask.getDurationMinutes());
+        snapshot.put("microTaskFallbackDefenseQuestion", microTask == null ? "" : valueOrEmpty(microTask.getFallbackDefenseQuestion()));
+        snapshot.put("microTaskEvaluationRubric", microTask == null ? "" : valueOrEmpty(microTask.getEvaluationRubric()));
+        return snapshot;
+    }
+
+    private JobMicroTask findMicroTask(Long jobId) {
+        if (jobMicroTaskRepository == null || jobId == null) {
+            return null;
+        }
+        return jobMicroTaskRepository.findByJobId(jobId).orElse(null);
+    }
+
+    private Map<Long, JobMicroTask> loadMicroTasksByJobId(List<Job> jobs) {
+        if (jobMicroTaskRepository == null || jobs == null || jobs.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> jobIds = jobs.stream()
+                .map(Job::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (jobIds.isEmpty()) {
+            return Map.of();
+        }
+        return jobMicroTaskRepository.findByJobIdIn(jobIds).stream()
+                .filter(task -> task.getJob() != null && task.getJob().getId() != null)
+                .collect(Collectors.toMap(
+                        task -> task.getJob().getId(),
+                        task -> task,
+                        (existing, replacement) -> existing
+                ));
+    }
+
+    private void validateMicroTaskRequest(MicroTaskRequest request) {
+        if (request.title() == null || request.title().isBlank()
+                || request.prompt() == null || request.prompt().isBlank()
+                || request.taskFormat() == null
+                || request.fallbackDefenseQuestion() == null || request.fallbackDefenseQuestion().isBlank()) {
+            throw new IllegalArgumentException(Translator.toLocale("error.micro_task_required"));
+        }
+        int duration = request.durationMinutes() != null ? request.durationMinutes() : 20;
+        if (duration < 10 || duration > 45) {
+            throw new IllegalArgumentException(Translator.toLocale("error.micro_task_invalid_duration"));
+        }
+    }
+
+    private void applyMicroTaskRequest(JobMicroTask entity, MicroTaskRequest request) {
+        entity.setTitle(request.title().trim());
+        entity.setPrompt(request.prompt().trim());
+        entity.setTaskFormat(request.taskFormat());
+        entity.setCodeLanguage(trimToNull(request.codeLanguage()));
+        entity.setStarterCode(request.starterCode());
+        entity.setDurationMinutes(request.durationMinutes() != null ? request.durationMinutes() : 20);
+        entity.setFallbackDefenseQuestion(request.fallbackDefenseQuestion().trim());
+        entity.setEvaluationRubric(trimToNull(request.evaluationRubric()));
     }
 
     private List<String> changedFields(Map<String, Object> previousData, Map<String, Object> newData) {
@@ -233,13 +449,63 @@ public class RecruiterJobService {
         return value == null ? "" : value;
     }
 
+    private Company findApprovedCompany(User recruiter) {
+        return companyRepository.findByRecruiterId(recruiter.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        Translator.toLocale("error.company_profile_required_before_posting")));
+    }
+
     private void applyRequest(Job job, User recruiter, RecruiterJobRequest request) {
         if (request.applicationDeadline() != null && request.applicationDeadline().isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("Application deadline cannot be in the past");
         }
+        Company company = findApprovedCompany(recruiter);
+        applyRequest(job, recruiter, company, request);
+    }
 
-        Company company = companyRepository.findByRecruiterId(recruiter.getId())
-                .orElseThrow(() -> new IllegalStateException("Company profile must be approved before posting jobs"));
+    private void applyRequest(Job job, User recruiter, Company company, RecruiterJobRequest request) {
+        if (request.applicationDeadline() != null && request.applicationDeadline().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Application deadline cannot be in the past");
+        }
+
+        if (request.slaDays() != null) {
+            int slaDays = request.slaDays();
+            if (slaDays < 3 || slaDays > 14) {
+                throw new IllegalArgumentException(Translator.toLocale("error.invalid_sla_days"));
+            }
+            job.setSlaDays(slaDays);
+        } else if (job.getSlaDays() < 3 || job.getSlaDays() > 14) {
+            job.setSlaDays(7);
+        }
+
+        if (request.blindScreeningMode() != null) {
+            BlindScreeningMode mode = request.blindScreeningMode();
+            if (mode == BlindScreeningMode.STANDARD_CV) {
+                throw new IllegalArgumentException(Translator.toLocale("error.blind_mode_mandatory"));
+            }
+            job.setBlindScreeningMode(mode);
+            job.setBlindModeEnabled(true);
+        } else if (request.blindModeEnabled() != null) {
+            if (Boolean.TRUE.equals(request.blindModeEnabled())) {
+                job.setBlindModeEnabled(true);
+                if (job.getBlindScreeningMode() == null || job.getBlindScreeningMode() == BlindScreeningMode.STANDARD_CV) {
+                    job.setBlindScreeningMode(BlindScreeningMode.MICRO_TASK);
+                }
+            } else {
+                job.setBlindModeEnabled(false);
+                job.setBlindScreeningMode(BlindScreeningMode.STANDARD_CV);
+            }
+        }
+
+        if (request.evaluationFocusTags() != null) {
+            List<String> normalizedTags = request.evaluationFocusTags().stream()
+                    .filter(tag -> tag != null && !tag.isBlank())
+                    .map(tag -> tag.trim().length() > 60 ? tag.trim().substring(0, 60) : tag.trim())
+                    .distinct()
+                    .limit(8)
+                    .toList();
+            job.setEvaluationFocusTags(normalizedTags.isEmpty() ? null : writeJson(normalizedTags));
+        }
 
         job.setTitle(request.title().trim());
         job.setCompany(firstPresent(company.getCompanyDisplayName(), company.getCompanyFullName()));
