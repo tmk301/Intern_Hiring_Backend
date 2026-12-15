@@ -62,6 +62,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth ->
                 auth.requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/health").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/ws/inbox").permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/site-config").permitAll()
                     .requestMatchers(HttpMethod.PUT, "/api/admin/site-config").hasRole("ADMIN")

@@ -22,6 +22,7 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    ignore-migration-patterns: "${FLYWAY_IGNORE_MIGRATION_PATTERNS:*:missing,*:future}"
   jpa:
     hibernate:
       # Use Flyway for schema migrations; override via JPA_DDL_AUTO only if needed locally.
@@ -84,6 +85,10 @@ security:
     auth-max-requests: ${RATE_LIMIT_AUTH_MAX:30}
     purchase-max-requests: ${RATE_LIMIT_PURCHASE_MAX:20}
     api-max-requests: ${RATE_LIMIT_API_MAX:120}
+
+social:
+  enabled: ${SOCIAL_ENABLED:true}
+  pilot-user-ids: ${SOCIAL_PILOT_USER_IDS:}
 
 ---
 spring:
