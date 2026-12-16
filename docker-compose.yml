@@ -1,0 +1,67 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: intern-hiring-backend:latest
+    container_name: intern-hiring-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: ${PORT:-8080}
+      SOCIAL_MEDIA_LOCAL_DIR: /app/uploads/social-media
+    ports:
+      - "${SERVER_PORT:-8080}:${PORT:-8080}"
+    volumes:
+      - backend_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:${PORT:-8080}/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+  # Optional local PostgreSQL for offline development (run with: docker compose --profile local-db up)
+  postgres:
+    image: postgres:16-alpine
+    container_name: intern-hiring-postgres
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${LOCAL_PG_DB:-intern_hiring}
+      POSTGRES_USER: ${LOCAL_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:-postgres}
+    ports:
+      - "${LOCAL_PG_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_PG_USER:-postgres} -d ${LOCAL_PG_DB:-intern_hiring}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional sibling Frontend container (run with: docker compose --profile fullstack up --build)
+  frontend:
+    build:
+      context: ../Intern_Hiring
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+        VITE_TEST_MODE: ${VITE_TEST_MODE:-false}
+    image: intern-hiring-frontend:latest
+    container_name: intern-hiring-frontend
+    profiles: ["fullstack"]
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend_uploads:
+  postgres_data:

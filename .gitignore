@@ -37,7 +37,9 @@ out/
 .vscode/
 .env
 *.env
+!.env.example
 
+uploads/
 audit_report.md
 
 .codegraph/
