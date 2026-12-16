@@ -30,8 +30,11 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
-# Create non-root user & writable local fallback directory for social media uploads
-RUN groupadd --system appgroup \
+# Ensure curl is available for HEALTHCHECK + create non-root user & writable upload dir
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system appgroup \
     && useradd --system --gid appgroup --no-create-home appuser \
     && mkdir -p /app/uploads/social-media \
     && chown -R appuser:appgroup /app
