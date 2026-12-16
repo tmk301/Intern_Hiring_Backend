@@ -29,6 +29,7 @@ class InboxSocket implements WebSocketMessageBrokerConfigurer {
     private final CustomUserDetailsService users;
     private final ObjectMapper json;
     private final SocialAccess access;
+    private final UserPresenceService presence;
     private final String[] origins;
     private final String[] patterns;
     private final ThreadPoolTaskScheduler heartbeatScheduler;
@@ -36,11 +37,13 @@ class InboxSocket implements WebSocketMessageBrokerConfigurer {
     private final Map<String,Long> expires=new ConcurrentHashMap<>();
 
     InboxSocket(SupabaseTokenVerificationService tokens, CustomUserDetailsService users, ObjectMapper json, SocialAccess access,
+                UserPresenceService presence,
                 @Value("${cors.allowed-origins}") String[] origins, @Value("${cors.allowed-origin-patterns}") String[] patterns) {
         this.tokens=tokens;
         this.users=users;
         this.json=json;
         this.access=access;
+        this.presence=presence;
         this.origins=origins;
         this.patterns=patterns;
         this.heartbeatScheduler=new ThreadPoolTaskScheduler();
@@ -76,11 +79,15 @@ class InboxSocket implements WebSocketMessageBrokerConfigurer {
                         expires.put(h.getSessionId(),expiry);
                         Principal principal=()->user.getId().toString();
                         h.setUser(principal);
+                        presence.markConnected(user.getId(), h.getSessionId());
                     }
                     case SUBSCRIBE -> {
                         if (h.getUser()==null || !"/user/queue/inbox".equals(h.getDestination())) throw NetworkStore.denied();
                     }
-                    case DISCONNECT, UNSUBSCRIBE -> { }
+                    case DISCONNECT -> {
+                        presence.markDisconnected(h.getSessionId());
+                    }
+                    case UNSUBSCRIBE -> { }
                     default -> throw NetworkStore.denied();
                 }
                 return message;
@@ -104,6 +111,7 @@ class InboxSocket implements WebSocketMessageBrokerConfigurer {
             @Override public void afterConnectionClosed(WebSocketSession session,CloseStatus status) throws Exception {
                 sockets.remove(session.getId());
                 expires.remove(session.getId());
+                presence.markDisconnected(session.getId());
                 super.afterConnectionClosed(session,status);
             }
         });

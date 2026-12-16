@@ -31,7 +31,8 @@ class NetworkFeed {
     private record AttachmentRow(long id, long postId, String kind, String url, String fileName, String contentType, long sizeBytes) {}
 
     private record PostRow(long id, long authorId, String name, String avatarUrl, String body,
-                           LocalDateTime createdAt, boolean sharedJob, Long jobId, String jobTitle, String company,
+                           LocalDateTime createdAt, LocalDateTime editedAt, int editCount,
+                           boolean sharedJob, Long jobId, String jobTitle, String company,
                            String visibility, String commentPolicy, LocalDateTime scheduledAt, boolean canComment,
                            boolean hasSharedPost, Long sharedPostId,
                            long likes, boolean liked, boolean saved, long comments, long shares) {}
@@ -41,10 +42,19 @@ class NetworkFeed {
                       String visibility, List<Attachment> attachments) {}
 
     record Post(long id, long authorId, String name, String avatarUrl, String body,
-                LocalDateTime createdAt, boolean sharedJob, Long jobId, String jobTitle, String company,
+                LocalDateTime createdAt, LocalDateTime editedAt, int editCount,
+                boolean sharedJob, Long jobId, String jobTitle, String company,
                 String visibility, String commentPolicy, LocalDateTime scheduledAt, boolean canComment,
                 boolean hasSharedPost, Long sharedPostId, SharedPost sharedPost,
                 List<Attachment> attachments, long likes, boolean liked, boolean saved, long comments, long shares) {}
+
+    private record PostRevisionRow(long id, int versionNo, String body, String visibility, String commentPolicy,
+                                   boolean sharedJob, Long jobId, String jobTitle, String company,
+                                   String attachmentsJson, LocalDateTime createdAt, LocalDateTime editedAt) {}
+
+    record PostRevision(long id, int versionNo, boolean current, String body, String visibility, String commentPolicy,
+                        boolean sharedJob, Long jobId, String jobTitle, String company,
+                        List<Attachment> attachments, LocalDateTime timestamp) {}
 
     record ShareInput(String body, String visibility, String commentPolicy) {}
 
@@ -79,7 +89,7 @@ class NetworkFeed {
             "case when p.comment_policy='DISABLED' then false when p.author_id=:viewer then true when p.comment_policy='EVERYONE' then true when p.comment_policy='CONNECTIONS' then " + IS_CONNECTED + " else false end";
 
     private static final String POSTS = """
-        select p.id,p.author_id,%s as name,u.avatar_url,p.body,p.created_at,p.shared_job,
+        select p.id,p.author_id,%s as name,u.avatar_url,p.body,p.created_at,p.edited_at,p.edit_count,p.shared_job,
                j.id as job_id,j.title as job_title,j.company,
                p.visibility,p.comment_policy,p.scheduled_at,(%s) as can_comment,
                p.has_shared_post,p.shared_post_id,
@@ -246,6 +256,48 @@ class NetworkFeed {
                 ? normalizeBody(input.body(), nextSharedJob || existing.hasSharedPost() || !attachments.isEmpty())
                 : existing.body();
 
+        boolean changed = !Objects.equals(body, existing.body())
+                || !Objects.equals(visibility, existing.visibility())
+                || !Objects.equals(commentPolicy, existing.commentPolicy())
+                || nextSharedJob != existing.sharedJob()
+                || !Objects.equals(nextJobId, existing.jobId())
+                || !Objects.equals(nextScheduledAt, existing.scheduledAt())
+                || !attachmentsEqual(attachments, existing.attachments());
+        if (!changed) {
+            return existing;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        boolean alreadyPublished = existing.scheduledAt() == null || !existing.scheduledAt().isAfter(now);
+        if (alreadyPublished) {
+            LocalDateTime previousEffectiveAt = existing.editedAt() != null
+                    ? existing.editedAt()
+                    : (existing.scheduledAt() != null ? existing.scheduledAt() : existing.createdAt());
+            int nextVersionNo = existing.editCount() + 1;
+            Map<String, Object> revArgs = new HashMap<>();
+            revArgs.put("postId", id);
+            revArgs.put("versionNo", nextVersionNo);
+            revArgs.put("body", existing.body());
+            revArgs.put("visibility", existing.visibility());
+            revArgs.put("commentPolicy", existing.commentPolicy());
+            revArgs.put("sharedJob", existing.sharedJob());
+            revArgs.put("jobId", new SqlParameterValue(Types.BIGINT, existing.jobId()));
+            revArgs.put("jobTitle", new SqlParameterValue(Types.VARCHAR, existing.jobTitle()));
+            revArgs.put("company", new SqlParameterValue(Types.VARCHAR, existing.company()));
+            revArgs.put("attachmentsJson", serializeDraftAttachments(existing.attachments()));
+            revArgs.put("createdAt", new SqlParameterValue(Types.TIMESTAMP, previousEffectiveAt));
+            revArgs.put("editedAt", new SqlParameterValue(Types.TIMESTAMP, now));
+            db.update("""
+                    insert into social.post_revisions(
+                        post_id,version_no,body,visibility,comment_policy,
+                        shared_job,job_id,job_title,company,attachments_json,created_at,edited_at
+                    ) values(
+                        :postId,:versionNo,:body,:visibility,:commentPolicy,
+                        :sharedJob,:jobId,:jobTitle,:company,:attachmentsJson,:createdAt,:editedAt
+                    )
+                    """, revArgs);
+        }
+
         Map<String, Object> args = new HashMap<>();
         args.put("id", id);
         args.put("viewer", viewer);
@@ -255,11 +307,14 @@ class NetworkFeed {
         args.put("job", nextJobId == null ? 0L : nextJobId);
         args.put("shared", nextSharedJob);
         args.put("scheduledAt", new SqlParameterValue(Types.TIMESTAMP, nextScheduledAt));
+        args.put("editedAt", new SqlParameterValue(Types.TIMESTAMP, alreadyPublished ? now : existing.editedAt()));
+        args.put("editCount", alreadyPublished ? existing.editCount() + 1 : existing.editCount());
 
         if (db.update("""
                 update social.posts
                 set body=:body, visibility=:visibility, comment_policy=:commentPolicy,
-                    job_id=nullif(:job,0), shared_job=:shared, scheduled_at=:scheduledAt
+                    job_id=nullif(:job,0), shared_job=:shared, scheduled_at=:scheduledAt,
+                    edited_at=:editedAt, edit_count=:editCount
                 where id=:id and author_id=:viewer and not hidden
                 """, args) == 0) {
             throw missing();
@@ -270,6 +325,51 @@ class NetworkFeed {
             savePostAttachments(id, attachments);
         }
         return post(viewer, id);
+    }
+
+    List<PostRevision> history(long viewer, long id) {
+        Post current = post(viewer, id);
+        List<PostRevisionRow> rows = db.rows("""
+                select id, version_no, body, visibility, comment_policy,
+                       shared_job, job_id, job_title, company, attachments_json, created_at, edited_at
+                from social.post_revisions
+                where post_id=:postId
+                order by version_no desc, id desc
+                """, Map.of("postId", id), PostRevisionRow.class);
+
+        List<PostRevision> result = new ArrayList<>(rows.size() + 1);
+        LocalDateTime currentTimestamp = current.editedAt() != null
+                ? current.editedAt()
+                : (current.scheduledAt() != null ? current.scheduledAt() : current.createdAt());
+        result.add(new PostRevision(
+                0L,
+                rows.size() + 1,
+                true,
+                current.body(),
+                current.visibility(),
+                current.commentPolicy(),
+                current.sharedJob(),
+                current.jobId(),
+                current.jobTitle(),
+                current.company(),
+                current.attachments(),
+                currentTimestamp));
+        for (PostRevisionRow r : rows) {
+            result.add(new PostRevision(
+                    r.id(),
+                    r.versionNo(),
+                    false,
+                    r.body(),
+                    r.visibility(),
+                    r.commentPolicy(),
+                    r.sharedJob(),
+                    r.jobId(),
+                    r.jobTitle(),
+                    r.company(),
+                    parseDraftAttachments(r.attachmentsJson()),
+                    r.createdAt()));
+        }
+        return result;
     }
 
     @Transactional
@@ -673,7 +773,7 @@ class NetworkFeed {
         }
 
         return rows.stream().map(r -> new Post(
-                r.id(), r.authorId(), r.name(), r.avatarUrl(), r.body(), r.createdAt(),
+                r.id(), r.authorId(), r.name(), r.avatarUrl(), r.body(), r.createdAt(), r.editedAt(), r.editCount(),
                 r.sharedJob(), r.jobId(), r.jobTitle(), r.company(),
                 r.visibility(), r.commentPolicy(), r.scheduledAt(), r.canComment(),
                 r.hasSharedPost(), r.sharedPostId(),
@@ -779,6 +879,24 @@ class NetworkFeed {
             result.add(new Attachment(null, kind, url, fileName, contentType, a.sizeBytes()));
         }
         return result;
+    }
+
+    private static boolean attachmentsEqual(List<Attachment> a, List<Attachment> b) {
+        List<Attachment> left = a == null ? List.of() : a;
+        List<Attachment> right = b == null ? List.of() : b;
+        if (left.size() != right.size()) return false;
+        for (int i = 0; i < left.size(); i++) {
+            Attachment x = left.get(i);
+            Attachment y = right.get(i);
+            if (!Objects.equals(x.kind(), y.kind())
+                    || !Objects.equals(x.url(), y.url())
+                    || !Objects.equals(x.fileName(), y.fileName())
+                    || !Objects.equals(x.contentType(), y.contentType())
+                    || x.sizeBytes() != y.sizeBytes()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String serializeDraftAttachments(List<Attachment> attachments) {

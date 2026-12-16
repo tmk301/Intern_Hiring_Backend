@@ -82,6 +82,11 @@ class SocialController {
         return feed.post(user.getId(),id);
     }
 
+    @GetMapping("/posts/{id}/history")
+    List<NetworkFeed.PostRevision> postHistory(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        return feed.history(user.getId(), id);
+    }
+
     @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     SocialMediaService.UploadedMedia uploadMedia(
             @AuthenticationPrincipal AuthenticatedUser user,

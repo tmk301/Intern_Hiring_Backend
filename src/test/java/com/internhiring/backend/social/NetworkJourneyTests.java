@@ -66,6 +66,7 @@ class NetworkJourneyTests {
     @Autowired JobRepository jobs;
     @Autowired NotificationRepository notifications;
     @Autowired AuditLogRepository auditLogs;
+    @Autowired UserPresenceService presenceService;
     @MockitoBean SupabaseTokenVerificationService tokens;
     @LocalServerPort int port;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -91,7 +92,9 @@ class NetworkJourneyTests {
                 new ClassPathResource("db/migration/V39__comment_likes_replies_mentions.sql"),
                 new ClassPathResource("db/migration/V40__post_shares.sql"),
                 new ClassPathResource("db/migration/V41__saved_posts.sql"),
-                new ClassPathResource("db/migration/V42__message_shared_posts.sql")
+                new ClassPathResource("db/migration/V42__message_shared_posts.sql"),
+                new ClassPathResource("db/migration/V43__messaging_enhancements.sql"),
+                new ClassPathResource("db/migration/V44__post_edit_history.sql")
         ).execute(database);
     }
 
@@ -1146,5 +1149,196 @@ class NetworkJourneyTests {
         assertThat(afterHide.get(0).path("hidden").asBoolean()).isTrue();
         assertThat(afterHide.get(0).path("sharedPostId").isNull()).isTrue();
         assertThat(afterHide.get(0).path("sharedPost").isNull()).isTrue();
+    }
+
+    @Test void messagingSupportsPresencePinLimitArchiveMuteReadStateSeenDeleteAndLikes() {
+        presenceService.clearInMemoryForTests();
+        // Connect a with 4 peers (b, c, d, e) to test the max-3 pin limit.
+        long d = member("Dung");
+        long e = member("Em");
+        for (long peer : new long[]{b, c, d, e}) {
+            call(a, "PUT", "social/connections/" + peer + "/invite", null, 204);
+            call(peer, "PUT", "social/connections/" + a + "/accept", null, 204);
+        }
+        long tB = call(a, "POST", "messaging/conversations/" + b, null, 200).get("id").asLong();
+        long tC = call(a, "POST", "messaging/conversations/" + c, null, 200).get("id").asLong();
+        long tD = call(a, "POST", "messaging/conversations/" + d, null, 200).get("id").asLong();
+        long tE = call(a, "POST", "messaging/conversations/" + e, null, 200).get("id").asLong();
+
+        // Presence: connect b via simulated WS session -> a sees b online; disconnect -> offline with peerLastSeenAt.
+        presenceService.markConnected(b, "sess-b-1");
+        JsonNode inboxOnline = call(a, "GET", "messaging/conversations", null, 200);
+        assertThat(inboxOnline).anySatisfy(item -> {
+            assertThat(item.get("id").asLong()).isEqualTo(tB);
+            assertThat(item.path("peerOnline").asBoolean()).isTrue();
+            assertThat(item.path("peerLastSeenAt").isNull()).isFalse();
+        });
+        presenceService.markDisconnected("sess-b-1");
+        JsonNode inboxOffline = call(a, "GET", "messaging/conversations", null, 200);
+        assertThat(inboxOffline).anySatisfy(item -> {
+            assertThat(item.get("id").asLong()).isEqualTo(tB);
+            assertThat(item.path("peerOnline").asBoolean()).isFalse();
+            assertThat(item.path("peerLastSeenAt").isNull()).isFalse();
+        });
+
+        // Pin up to 3 conversations -> 4th pin is rejected with 400.
+        assertThat(call(a, "PUT", "messaging/conversations/" + tB + "/pin", Map.of("pinned", true), 200).path("pinned").asBoolean()).isTrue();
+        assertThat(call(a, "PUT", "messaging/conversations/" + tC + "/pin", Map.of("pinned", true), 200).path("pinned").asBoolean()).isTrue();
+        assertThat(call(a, "PUT", "messaging/conversations/" + tD + "/pin", Map.of("pinned", true), 200).path("pinned").asBoolean()).isTrue();
+        call(a, "PUT", "messaging/conversations/" + tE + "/pin", Map.of("pinned", true), 400);
+
+        // Archiving a pinned chat automatically unpins it and frees a pin slot.
+        JsonNode archivedD = call(a, "PUT", "messaging/conversations/" + tD + "/archive", Map.of("archived", true), 200);
+        assertThat(archivedD.path("archived").asBoolean()).isTrue();
+        assertThat(archivedD.path("pinned").asBoolean()).isFalse();
+        assertThat(call(a, "PUT", "messaging/conversations/" + tE + "/pin", Map.of("pinned", true), 200).path("pinned").asBoolean()).isTrue();
+
+        // Mute / unmute conversation.
+        assertThat(call(a, "PUT", "messaging/conversations/" + tB + "/mute", Map.of("muted", true), 200).path("muted").asBoolean()).isTrue();
+        assertThat(call(a, "PUT", "messaging/conversations/" + tB + "/mute", Map.of("muted", false), 200).path("muted").asBoolean()).isFalse();
+
+        // Send message, verify seen status (peerReadId), mark unread/read, and double-click message like.
+        long msg1 = call(a, "POST", "messaging/conversations/" + tB + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "Hello Bao!"
+        ), 200).get("id").asLong();
+
+        // Before b reads, a sees peerReadId == 0.
+        assertThat(call(a, "GET", "messaging/conversations", null, 200))
+                .anySatisfy(item -> {
+                    assertThat(item.get("id").asLong()).isEqualTo(tB);
+                    assertThat(item.path("peerReadId").asLong()).isZero();
+                });
+
+        // b reads msg1 -> a now sees peerReadId >= msg1 (Seen!).
+        call(b, "PUT", "messaging/conversations/" + tB + "/read", Map.of("messageId", msg1), 204);
+        assertThat(call(a, "GET", "messaging/conversations", null, 200))
+                .anySatisfy(item -> {
+                    assertThat(item.get("id").asLong()).isEqualTo(tB);
+                    assertThat(item.path("peerReadId").asLong()).isEqualTo(msg1);
+                });
+
+        // Mark unread / mark read state toggle.
+        assertThat(call(b, "PUT", "messaging/conversations/" + tB + "/read-state", Map.of("unread", true), 200).path("markedUnread").asBoolean()).isTrue();
+        assertThat(call(b, "PUT", "messaging/conversations/" + tB + "/read-state", Map.of("unread", false), 200).path("markedUnread").asBoolean()).isFalse();
+
+        // Message like / unlike.
+        call(b, "PUT", "messaging/messages/" + msg1 + "/like", null, 204);
+        call(b, "PUT", "messaging/messages/" + msg1 + "/like", null, 204);
+        JsonNode histAfterLike = call(b, "GET", "messaging/conversations/" + tB + "/messages", null, 200);
+        assertThat(histAfterLike.get(0).path("likes").asLong()).isEqualTo(1);
+        assertThat(histAfterLike.get(0).path("liked").asBoolean()).isTrue();
+        call(b, "DELETE", "messaging/messages/" + msg1 + "/like", null, 204);
+        assertThat(call(b, "GET", "messaging/conversations/" + tB + "/messages", null, 200).get(0).path("likes").asLong()).isZero();
+
+        // Deleting conversation removes it and prior history ONLY for a; b still sees msg1.
+        call(a, "DELETE", "messaging/conversations/" + tB, null, 204);
+        assertThat(call(a, "GET", "messaging/conversations", null, 200))
+                .noneSatisfy(item -> assertThat(item.get("id").asLong()).isEqualTo(tB));
+        assertThat(call(b, "GET", "messaging/conversations/" + tB + "/messages", null, 200)).hasSize(1);
+
+        // When b sends a new message, conversation reappears for a with ONLY the new message (msg1 stays cleared).
+        long msg2 = call(b, "POST", "messaging/conversations/" + tB + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "Fresh start"
+        ), 200).get("id").asLong();
+        assertThat(call(a, "GET", "messaging/conversations", null, 200))
+                .anySatisfy(item -> assertThat(item.get("id").asLong()).isEqualTo(tB));
+        JsonNode aHistoryAfterNew = call(a, "GET", "messaging/conversations/" + tB + "/messages", null, 200);
+        assertThat(aHistoryAfterNew).hasSize(1);
+        assertThat(aHistoryAfterNew.get(0).get("id").asLong()).isEqualTo(msg2);
+    }
+
+    @Test void postEditHistoryTracksRevisionsAndRespectsVisibility() {
+        // Connect a and b; leave c unconnected.
+        connect();
+
+        // 1. Create published post -> unedited initially.
+        Map<String, Object> img1 = Map.of(
+                "kind", "IMAGE",
+                "url", "/api/social/media/hist-v1.png",
+                "fileName", "hist-v1.png",
+                "contentType", "image/png",
+                "sizeBytes", 1024);
+        JsonNode created = call(a, "POST", "social/posts", Map.of(
+                "body", "Original draft text v1",
+                "visibility", "PUBLIC",
+                "commentPolicy", "EVERYONE",
+                "attachments", List.of(img1)
+        ), 200);
+        long postId = created.get("id").asLong();
+        assertThat(created.path("editCount").asInt()).isZero();
+        assertThat(created.path("editedAt").isNull()).isTrue();
+
+        // 2. No-op edit (identical content) does NOT add a revision or bump editCount.
+        JsonNode noOp = call(a, "PUT", "social/posts/" + postId, Map.of(
+                "body", "Original draft text v1",
+                "visibility", "PUBLIC",
+                "commentPolicy", "EVERYONE",
+                "attachments", List.of(img1)
+        ), 200);
+        assertThat(noOp.path("editCount").asInt()).isZero();
+        assertThat(noOp.path("editedAt").isNull()).isTrue();
+        assertThat(call(a, "GET", "social/posts/" + postId + "/history", null, 200)).hasSize(1);
+
+        // 3. First real edit: update body, commentPolicy, and clear attachments.
+        JsonNode edit1 = call(a, "PUT", "social/posts/" + postId, Map.of(
+                "body", "Updated body v2",
+                "visibility", "PUBLIC",
+                "commentPolicy", "CONNECTIONS",
+                "attachments", List.of()
+        ), 200);
+        assertThat(edit1.path("editCount").asInt()).isEqualTo(1);
+        assertThat(edit1.path("editedAt").isNull()).isFalse();
+
+        // 4. Second real edit: update body and narrow visibility to CONNECTIONS.
+        JsonNode edit2 = call(a, "PUT", "social/posts/" + postId, Map.of(
+                "body", "Final body v3",
+                "visibility", "CONNECTIONS",
+                "commentPolicy", "DISABLED"
+        ), 200);
+        assertThat(edit2.path("editCount").asInt()).isEqualTo(2);
+
+        // 5. Connected peer b can view complete revision timeline newest -> oldest.
+        JsonNode historyForB = call(b, "GET", "social/posts/" + postId + "/history", null, 200);
+        assertThat(historyForB).hasSize(3);
+
+        assertThat(historyForB.get(0).path("versionNo").asInt()).isEqualTo(3);
+        assertThat(historyForB.get(0).path("current").asBoolean()).isTrue();
+        assertThat(historyForB.get(0).path("body").asText()).isEqualTo("Final body v3");
+        assertThat(historyForB.get(0).path("visibility").asText()).isEqualTo("CONNECTIONS");
+        assertThat(historyForB.get(0).path("commentPolicy").asText()).isEqualTo("DISABLED");
+        assertThat(historyForB.get(0).path("attachments")).isEmpty();
+
+        assertThat(historyForB.get(1).path("versionNo").asInt()).isEqualTo(2);
+        assertThat(historyForB.get(1).path("current").asBoolean()).isFalse();
+        assertThat(historyForB.get(1).path("body").asText()).isEqualTo("Updated body v2");
+        assertThat(historyForB.get(1).path("visibility").asText()).isEqualTo("PUBLIC");
+        assertThat(historyForB.get(1).path("commentPolicy").asText()).isEqualTo("CONNECTIONS");
+        assertThat(historyForB.get(1).path("attachments")).isEmpty();
+
+        assertThat(historyForB.get(2).path("versionNo").asInt()).isEqualTo(1);
+        assertThat(historyForB.get(2).path("current").asBoolean()).isFalse();
+        assertThat(historyForB.get(2).path("body").asText()).isEqualTo("Original draft text v1");
+        assertThat(historyForB.get(2).path("visibility").asText()).isEqualTo("PUBLIC");
+        assertThat(historyForB.get(2).path("commentPolicy").asText()).isEqualTo("EVERYONE");
+        assertThat(historyForB.get(2).path("attachments")).hasSize(1);
+        assertThat(historyForB.get(2).path("attachments").get(0).path("fileName").asText()).isEqualTo("hist-v1.png");
+
+        // 6. Unconnected outsider c cannot inspect CONNECTIONS-only post history (404).
+        call(c, "GET", "social/posts/" + postId + "/history", null, 404);
+
+        // 7. Editing an unpublished future-scheduled post does not record public edit history.
+        String futureTime = LocalDateTime.now().plusHours(4).withNano(0).toString();
+        long schedId = call(a, "POST", "social/posts", Map.of(
+                "body", "Future scheduled v1",
+                "scheduledAt", futureTime
+        ), 200).get("id").asLong();
+        JsonNode schedEdited = call(a, "PUT", "social/posts/" + schedId, Map.of(
+                "body", "Future scheduled v2"
+        ), 200);
+        assertThat(schedEdited.path("editCount").asInt()).isZero();
+        assertThat(schedEdited.path("editedAt").isNull()).isTrue();
+        assertThat(call(a, "GET", "social/posts/" + schedId + "/history", null, 200)).hasSize(1);
     }
 }
