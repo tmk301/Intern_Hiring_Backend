@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -35,7 +36,7 @@ public class JobFavoriteService {
 
     @Transactional
     public JobResponse addFavorite(Long jobId, Long candidateId) {
-        Job job = findPublicJob(jobId);
+        Job job = lockPublicJob(jobId);
         User candidate = userRepository.findById(candidateId)
                 .orElseThrow(() -> new ResourceNotFoundException("Candidate not found: " + candidateId));
 
@@ -43,7 +44,7 @@ public class JobFavoriteService {
             JobFavorite favorite = new JobFavorite();
             favorite.setJob(job);
             favorite.setCandidate(candidate);
-            favoriteRepository.save(favorite);
+            favoriteRepository.saveAndFlush(favorite);
             jobRepository.incrementFavoriteCount(jobId);
         }
 
@@ -52,13 +53,22 @@ public class JobFavoriteService {
 
     @Transactional
     public JobResponse removeFavorite(Long jobId, Long candidateId) {
-        Job job = findPublicJob(jobId);
-        favoriteRepository.findByJobIdAndCandidateId(jobId, candidateId).ifPresent((favorite) -> {
-            favoriteRepository.delete(favorite);
+        Job job = lockPublicJob(jobId);
+        int deleted = favoriteRepository.deleteByJobIdAndCandidateId(jobId, candidateId);
+        if (deleted > 0) {
             jobRepository.decrementFavoriteCount(jobId);
-        });
+        }
 
         return jobService.toPublicResponse(findPublicJob(job.getId()));
+    }
+
+    private Job lockPublicJob(Long id) {
+        Job job = jobRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + id));
+        if (!isPublicJob(job)) {
+            throw new ResourceNotFoundException("Job not found: " + id);
+        }
+        return job;
     }
 
     private Job findPublicJob(Long id) {
@@ -71,6 +81,8 @@ public class JobFavoriteService {
     }
 
     private boolean isPublicJob(Job job) {
-        return job.getDeletedAt() == null && !job.isHidden() && job.getStatus() == JobStatus.APPROVED;
+        boolean notExpired = job.getApplicationDeadline() == null
+                || !job.getApplicationDeadline().isBefore(LocalDate.now());
+        return job.getDeletedAt() == null && !job.isHidden() && job.getStatus() == JobStatus.APPROVED && notExpired;
     }
 }

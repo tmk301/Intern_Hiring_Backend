@@ -1,0 +1,11 @@
+5.1. Chính sách bảo mật và Cơ chế bảo vệ hệ thống TMĐT (L.O.3.2)
+5.1.1. Chính sách bảo mật & An toàn truyền tải: Xây dựng bộ chính sách an toàn thông tin, mã hóa đường truyền (HTTPS/TLS 1.3), bảo mật hạ tầng và sao lưu phục hồi dữ liệu.
+5.1.2. Xác thực người dùng & Kiểm soát truy cập (AuthN & AuthZ): Thiết kế cơ chế xác thực người dùng (băm mật khẩu Bcrypt/Argon2, JWT/Session, OAuth2/OTP) và ma trận phân quyền truy cập theo vai trò (RBAC).
+5.1.3. Bảo mật ứng dụng web & Dữ liệu (OWASP): Biện pháp phòng chống tấn công ứng dụng web (SQL Injection, XSS, CSRF, Rate Limiting) và minh chứng kiểm tra trên hệ thống dự án.
+5.2. Giải pháp thanh toán trực tuyến & bảo mật (L.O.3.3)
+5.2.1. Các phương thức thanh toán trực tuyến áp dụng: so sánh và lựa chọn, quy trình đăng kí, chi phí, tiêu chuẩn bảo mật, ưu nhược điểm
+5.2.2. Phân tích và phương án dự phòng rủi ro và gian lận thanh toán
+
+5.3. Tích hợp thực tế cổng thanh toán trực tuyến (L.O.3.3)
+5.3.1. Kiến trúc tích hợp: Sơ đồ tuần tự (Sequence Diagram) quá trình tạo giao dịch, chuyển hướng cổng thanh toán (Sandbox), xác thực chữ ký điện tử (Checksum), xử lý IPN/Webhook và cập nhật trạng thái đơn hàng.
+5.3.2. Minh chứng giao dịch thành công/thất bại và các luồng xử lý:

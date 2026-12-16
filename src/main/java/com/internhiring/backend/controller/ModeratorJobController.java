@@ -8,13 +8,17 @@ import com.internhiring.backend.service.ModerationService;
 import lombok.RequiredArgsConstructor;
 import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,13 +34,28 @@ public class ModeratorJobController {
     private final AuditLogService auditLogService;
 
     @GetMapping
-    public List<ModeratorJobResponse> getAllJobs() {
-        return jobModerationService.getAllJobs();
+    public ResponseEntity<List<ModeratorJobResponse>> getAllJobs(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size) {
+        return pagedResponse(jobModerationService.getAllJobs(
+                PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, 100)))));
     }
 
     @GetMapping("/pending")
-    public List<ModeratorJobResponse> getPendingJobs() {
-        return jobModerationService.getPendingJobs();
+    public ResponseEntity<List<ModeratorJobResponse>> getPendingJobs(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size) {
+        return pagedResponse(jobModerationService.getPendingJobs(
+                PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, 100)))));
+    }
+
+    private ResponseEntity<List<ModeratorJobResponse>> pagedResponse(Page<ModeratorJobResponse> page) {
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(page.getTotalElements()))
+                .header("X-Total-Pages", String.valueOf(page.getTotalPages()))
+                .header("X-Page", String.valueOf(page.getNumber()))
+                .header("X-Page-Size", String.valueOf(page.getSize()))
+                .body(page.getContent());
     }
 
     @GetMapping("/{jobId}")

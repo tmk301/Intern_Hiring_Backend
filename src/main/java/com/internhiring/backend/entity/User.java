@@ -93,4 +93,19 @@ public class User {
 
     @Column(name = "is_trusted")
     private boolean isTrusted = false;
+
+    @Column(name = "is_member", nullable = false, columnDefinition = "boolean default false")
+    private boolean isMember = false;
+
+    @Column(name = "member_expire_at")
+    private LocalDateTime memberExpireAt;
+
+    /** Live membership check based on expiry timestamp rather than the hourly-synced flag. */
+    public boolean hasActiveMembership() {
+        return hasActiveMembership(LocalDateTime.now());
+    }
+
+    public boolean hasActiveMembership(LocalDateTime now) {
+        return memberExpireAt != null && memberExpireAt.isAfter(now);
+    }
 }

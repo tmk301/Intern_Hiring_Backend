@@ -8,8 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.net.URI;
@@ -26,6 +27,7 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
     private final SiteConfigService siteConfigService;
+    private final EmailAsyncExecutor asyncExecutor;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
@@ -50,14 +52,13 @@ public class EmailService {
     @Value("${email.resend.from:${email.notifications.from:InternHiring <onboarding@resend.dev>}}")
     private String resendFromAddress;
 
-    @Async
     public void sendNotificationEmail(User user, String title, String message) {
         if (!emailNotificationsEnabled) {
             log.debug("Email notifications are disabled");
             return;
         }
 
-        if (user == null || !StringUtils.hasText(user.getEmail())) {
+        if (user == null || !user.isEmailNotificationsEnabled() || !StringUtils.hasText(user.getEmail())) {
             return;
         }
 
@@ -66,9 +67,95 @@ public class EmailService {
             return;
         }
 
+        String recipientEmail = user.getEmail();
+        dispatchAfterCommit(() -> deliverNotificationEmail(recipientEmail, title, message));
+    }
+
+    public void sendEmail(String to, String subject, String htmlContent) {
+        if (!emailNotificationsEnabled) {
+            log.debug("Email notifications are disabled");
+            return;
+        }
+
+        if (!StringUtils.hasText(to) || !StringUtils.hasText(subject)) {
+            return;
+        }
+
+        dispatchAfterCommit(() -> deliverEmail(to, subject, htmlContent));
+    }
+
+    public boolean isResendConfigured() {
+        return StringUtils.hasText(resendApiKey);
+    }
+
+    public void sendAuthEmail(String to, String subject, String title, String contentHtml) {
+        if (!StringUtils.hasText(to) || !StringUtils.hasText(subject)) {
+            throw new IllegalArgumentException("Recipient email and subject are required");
+        }
+        if (!StringUtils.hasText(resendApiKey)) {
+            throw new IllegalStateException("RESEND_API_KEY is not configured on backend");
+        }
+        sendResendEmailOrThrow(to, subject, title, contentHtml);
+    }
+
+    public String buildAuthOtpEmailHtml(
+            String intro,
+            String otpCode,
+            String actionUrl,
+            String actionLabel,
+            String securityNote
+    ) {
+        StringBuilder html = new StringBuilder();
+        if (StringUtils.hasText(intro)) {
+            html.append("<p style=\"margin:0 0 18px;color:#252D37;font-size:15px;line-height:1.65;\">")
+                    .append(escapeHtml(intro))
+                    .append("</p>");
+        }
+        if (StringUtils.hasText(otpCode)) {
+            html.append("<div style=\"margin:20px 0;padding:18px 20px;background-color:#F3F5F7;border:1px solid #E1E7EF;border-radius:10px;text-align:center;\">")
+                    .append("<div style=\"font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#65758B;margin-bottom:8px;\">")
+                    .append("Mã xác thực OTP")
+                    .append("</div>")
+                    .append("<div style=\"font-family:'Courier New',Courier,monospace;font-size:30px;font-weight:800;letter-spacing:6px;color:#0F3EA3;line-height:1.2;\">")
+                    .append(escapeHtml(otpCode))
+                    .append("</div>")
+                    .append("</div>");
+        }
+        if (StringUtils.hasText(actionUrl) && StringUtils.hasText(actionLabel)
+                && (actionUrl.startsWith("https://") || actionUrl.startsWith("http://"))) {
+            html.append("<div style=\"margin:22px 0;text-align:center;\">")
+                    .append("<a href=\"").append(escapeHtml(actionUrl)).append("\" ")
+                    .append("style=\"display:inline-block;padding:12px 26px;background-color:#2463EB;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:8px;\">")
+                    .append(escapeHtml(actionLabel))
+                    .append("</a>")
+                    .append("</div>");
+        }
+        if (StringUtils.hasText(securityNote)) {
+            html.append("<div style=\"margin:18px 0 0;padding:12px 14px;background-color:#FEF9E7;border-left:4px solid #E7B008;border-radius:6px;font-size:13px;line-height:1.55;color:#252D37;\">")
+                    .append(escapeHtml(securityNote))
+                    .append("</div>");
+        }
+        return html.toString();
+    }
+
+    private void dispatchAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    asyncExecutor.run(task);
+                }
+            });
+            return;
+        }
+        asyncExecutor.run(task);
+    }
+
+    private void deliverNotificationEmail(String recipientEmail, String title, String message) {
         if (StringUtils.hasText(resendApiKey)) {
             String contentHtml = "<p style=\"margin:0;\">" + escapeHtml(message).replace("\n", "<br />") + "</p>";
-            sendResendEmail(user.getEmail(), "[InternHiring] " + title, title, contentHtml);
+            sendResendEmail(recipientEmail, "[InternHiring] " + title, title, contentHtml);
             return;
         }
 
@@ -79,7 +166,7 @@ public class EmailService {
 
         try {
             String body = objectMapper.writeValueAsString(Map.of(
-                    "to", user.getEmail(),
+                    "to", recipientEmail,
                     "subject", "[InternHiring] " + title,
                     "title", title,
                     "message", message,
@@ -96,20 +183,14 @@ public class EmailService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("Failed to send notification email to {}. Edge Function returned {}: {}",
-                        user.getEmail(), response.statusCode(), response.body());
+                        recipientEmail, response.statusCode(), response.body());
             }
         } catch (Exception e) {
-            log.warn("Failed to call notification email Edge Function for {}: {}", user.getEmail(), e.getMessage());
+            log.warn("Failed to call notification email Edge Function for {}: {}", recipientEmail, e.getMessage());
         }
     }
 
-    @Async
-    public void sendEmail(String to, String subject, String htmlContent) {
-        if (!emailNotificationsEnabled) {
-            log.debug("Email notifications are disabled");
-            return;
-        }
-
+    private void deliverEmail(String to, String subject, String htmlContent) {
         if (StringUtils.hasText(resendApiKey)) {
             sendResendEmail(to, subject, subject.replace("[InternHiring]", "").trim(), htmlContent);
             return;
@@ -136,13 +217,21 @@ public class EmailService {
     }
 
     private void sendResendEmail(String to, String subject, String title, String contentHtml) {
+        try {
+            sendResendEmailOrThrow(to, subject, title, contentHtml);
+        } catch (Exception e) {
+            log.warn("Failed to send Resend email to {}: {}", to, e.getMessage());
+        }
+    }
+
+    private void sendResendEmailOrThrow(String to, String subject, String title, String contentHtml) {
         if (!StringUtils.hasText(to) || !StringUtils.hasText(subject)) {
             return;
         }
 
         if (!StringUtils.hasText(resendApiKey)) {
             log.warn("Resend API key is not configured");
-            return;
+            throw new IllegalStateException("Resend API key is not configured");
         }
 
         try {
@@ -165,9 +254,12 @@ public class EmailService {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("Failed to send Resend email to {}. Resend returned {}: {}",
                         to, response.statusCode(), response.body());
+                throw new IllegalStateException("Resend API returned status " + response.statusCode() + ": " + response.body());
             }
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("Failed to send Resend email to {}: {}", to, e.getMessage());
+            throw new IllegalStateException("Failed to call Resend API: " + e.getMessage(), e);
         }
     }
 
@@ -175,35 +267,52 @@ public class EmailService {
         Map<String, Object> template = getEmailTemplate();
         String brandName = stringValue(template, "brandName", "InternHiring");
         String headerImageUrl = safeImageUrl(stringValue(template, "headerImageUrl", ""));
-        String backgroundColor = safeColor(stringValue(template, "backgroundColor", "#f8fafc"), "#f8fafc");
-        String cardColor = safeColor(stringValue(template, "cardColor", "#ffffff"), "#ffffff");
-        String textColor = safeColor(stringValue(template, "textColor", "#334155"), "#334155");
-        String accentColor = safeColor(stringValue(template, "accentColor", "#2563eb"), "#2563eb");
+        String backgroundColor = safeColor(stringValue(template, "backgroundColor", "#F3F5F7"), "#F3F5F7");
+        String cardColor = safeColor(stringValue(template, "cardColor", "#FFFFFF"), "#FFFFFF");
+        String textColor = safeColor(stringValue(template, "textColor", "#252D37"), "#252D37");
+        String accentColor = safeColor(stringValue(template, "accentColor", "#2463EB"), "#2463EB");
         int fontSize = intValue(template, "fontSize", 15, 12, 25);
-        String footerText = stringValue(template, "footerText", "Email nay duoc gui tu he thong thong bao InternHiring.");
+        String footerText = stringValue(template, "footerText",
+                "Email được gửi tự động từ hệ thống InternHiring — Kết nối Sinh viên & Doanh nghiệp.");
 
         String imageHtml = StringUtils.hasText(headerImageUrl)
-                ? "<img src=\"" + escapeHtml(headerImageUrl) + "\" alt=\"\" style=\"display:block;width:100%;max-width:100%;height:auto;max-height:260px;object-fit:contain;border-radius:10px;margin-bottom:20px;\" />"
+                ? "<img src=\"" + escapeHtml(headerImageUrl) + "\" alt=\"" + escapeHtml(brandName)
+                        + "\" style=\"display:block;width:100%;max-width:100%;height:auto;max-height:240px;object-fit:contain;border-radius:10px;margin-bottom:20px;\" />"
                 : "";
 
-        return "<div style=\"margin:0;padding:24px;background:" + backgroundColor + ";font-family:Arial,sans-serif;\">"
-                + "<div style=\"max-width:620px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:" + cardColor + ";\">"
+        return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\" /></head>"
+                + "<body style=\"margin:0;padding:0;background-color:" + backgroundColor + ";font-family:'Segoe UI',Arial,Helvetica,sans-serif;\">"
+                + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:" + backgroundColor + ";padding:28px 14px;\">"
+                + "<tr><td align=\"center\">"
+                + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background-color:" + cardColor + ";border:1px solid #E1E7EF;border-radius:12px;overflow:hidden;\">"
+                + "<tr><td style=\"height:5px;background-color:" + accentColor + ";font-size:0;line-height:0;\">&nbsp;</td></tr>"
+                + "<tr><td style=\"padding:28px 28px 24px;\">"
                 + imageHtml
-                + "<div style=\"font-size:13px;font-weight:700;color:" + accentColor + ";margin-bottom:16px;\">"
+                + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-bottom:18px;\"><tr>"
+                + "<td style=\"font-size:20px;font-weight:800;letter-spacing:-0.3px;color:" + accentColor + ";\">"
                 + escapeHtml(brandName)
-                + "</div>"
-                + "<h1 style=\"font-size:22px;line-height:1.35;color:#0f172a;margin:0 0 12px;\">"
+                + "</td>"
+                + "<td align=\"right\">"
+                + "<span style=\"display:inline-block;padding:4px 10px;border-radius:999px;background-color:#EFF6FF;border:1px solid #DBEAFE;font-size:11px;font-weight:700;color:#0F3EA3;\">"
+                + "Thông báo chính thức"
+                + "</span>"
+                + "</td>"
+                + "</tr></table>"
+                + "<h1 style=\"font-size:22px;font-weight:700;line-height:1.35;color:#0F3EA3;margin:0 0 14px;\">"
                 + escapeHtml(title)
                 + "</h1>"
                 + "<div style=\"font-size:" + fontSize + "px;line-height:1.7;color:" + textColor + ";\">"
                 + contentHtml
                 + "</div>"
-                + "<div style=\"height:1px;background:#e2e8f0;margin:24px 0;\"></div>"
-                + "<p style=\"font-size:12px;color:#64748b;margin:0;text-align:center;\">"
+                + "<div style=\"height:1px;background-color:#E1E7EF;margin:24px 0 18px;\"></div>"
+                + "<p style=\"font-size:12px;line-height:1.6;color:#65758B;margin:0;text-align:center;\">"
                 + escapeHtml(footerText)
                 + "</p>"
-                + "</div>"
-                + "</div>";
+                + "</td></tr>"
+                + "</table>"
+                + "</td></tr>"
+                + "</table>"
+                + "</body></html>";
     }
 
     private Map<String, Object> getEmailTemplate() {

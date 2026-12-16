@@ -1,5 +1,9 @@
 package com.internhiring.backend.controller;
 
+import com.internhiring.backend.dto.AiJobDraftRequest;
+import com.internhiring.backend.dto.AiJobDraftResponse;
+import com.internhiring.backend.dto.AiMicroTaskDraftRequest;
+import com.internhiring.backend.dto.AiMicroTaskDraftResponse;
 import com.internhiring.backend.dto.JobChangeLogResponse;
 import com.internhiring.backend.dto.RecruiterJobRequest;
 import com.internhiring.backend.dto.RecruiterJobResponse;
@@ -7,10 +11,14 @@ import com.internhiring.backend.dto.UpdateJobHiddenRequest;
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
+import com.internhiring.backend.service.HiringStudioAiService;
 import com.internhiring.backend.service.RecruiterJobService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,10 +43,38 @@ public class RecruiterJobController {
 
     private final RecruiterJobService recruiterJobService;
     private final UserRepository userRepository;
+    private final HiringStudioAiService hiringStudioAiService;
 
     @GetMapping
-    public List<RecruiterJobResponse> listJobs(@AuthenticationPrincipal AuthenticatedUser principal) {
-        return recruiterJobService.listJobs(currentUser(principal));
+    public ResponseEntity<List<RecruiterJobResponse>> listJobs(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestParam(defaultValue = "false") boolean includeTrash,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size) {
+        Page<RecruiterJobResponse> result = recruiterJobService.listJobs(
+                currentUser(principal),
+                includeTrash,
+                PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, 100))));
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(result.getTotalElements()))
+                .header("X-Total-Pages", String.valueOf(result.getTotalPages()))
+                .header("X-Page", String.valueOf(result.getNumber()))
+                .header("X-Page-Size", String.valueOf(result.getSize()))
+                .body(result.getContent());
+    }
+
+    @PostMapping("/ai-draft")
+    public AiJobDraftResponse generateAiDraft(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AiJobDraftRequest request) {
+        return hiringStudioAiService.generateDraftForRecruiter(currentUser(principal), request);
+    }
+
+    @PostMapping("/ai-micro-task")
+    public AiMicroTaskDraftResponse generateAiMicroTask(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AiMicroTaskDraftRequest request) {
+        return hiringStudioAiService.generateMicroTaskDraft(currentUser(principal), request);
     }
 
     @PostMapping
@@ -75,6 +112,11 @@ public class RecruiterJobController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void trashJob(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id) {
         recruiterJobService.trashJob(currentUser(principal), id);
+    }
+
+    @PatchMapping("/{id}/restore")
+    public RecruiterJobResponse restoreJob(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id) {
+        return recruiterJobService.restoreJob(currentUser(principal), id);
     }
 
     private User currentUser(AuthenticatedUser principal) {

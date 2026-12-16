@@ -16,6 +16,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SiteConfigService {
 
+    public static final int DEFAULT_SLA_BLOCK_THRESHOLD = 3;
+
     private static final String MANAGED_SITE_CONFIG_KEY = "managed-site-config";
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final TypeReference<LinkedHashMap<String, Object>> CONFIG_TYPE = new TypeReference<>() {};
@@ -27,6 +29,40 @@ public class SiteConfigService {
         return repository.findById(MANAGED_SITE_CONFIG_KEY)
                 .map(this::parseConfig)
                 .orElseGet(LinkedHashMap::new);
+    }
+
+    @Transactional(readOnly = true)
+    public int getSlaBlockThreshold() {
+        Map<String, Object> config = getManagedSiteConfig();
+        if (config == null) {
+            return DEFAULT_SLA_BLOCK_THRESHOLD;
+        }
+        Integer parsed = parseInteger(config.get("sla_block_threshold"));
+        if (parsed == null) {
+            parsed = parseInteger(config.get("slaBlockThreshold"));
+        }
+        return parsed == null ? DEFAULT_SLA_BLOCK_THRESHOLD : Math.max(1, parsed);
+    }
+
+    private Integer parseInteger(Object raw) {
+        if (raw instanceof Number number) {
+            double doubleValue = number.doubleValue();
+            if (Double.isFinite(doubleValue)) {
+                return number.intValue();
+            }
+            return null;
+        }
+        if (raw instanceof String text) {
+            String trimmed = text.trim();
+            if (!trimmed.isEmpty()) {
+                try {
+                    return Integer.parseInt(trimmed);
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     @Transactional

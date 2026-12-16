@@ -2,6 +2,7 @@ package com.internhiring.backend.controller;
 
 import com.internhiring.backend.entity.User;
 import com.internhiring.backend.security.SupabaseTokenVerificationService;
+import com.internhiring.backend.service.AuthEmailService;
 import com.internhiring.backend.service.SupabaseUserSyncService;
 import com.internhiring.backend.service.UserService;
 import io.jsonwebtoken.Claims;
@@ -22,9 +23,31 @@ public class AuthController {
     private final SupabaseTokenVerificationService tokenVerificationService;
     private final SupabaseUserSyncService supabaseUserSyncService;
     private final UserService userService;
+    private final AuthEmailService authEmailService;
+
+    @PostMapping("/register")
+    public ResponseEntity<AuthEmailService.AuthEmailResponse> registerWithOtpEmail(
+            @RequestBody AuthEmailService.RegisterEmailRequest request
+    ) {
+        return ResponseEntity.ok(authEmailService.registerWithOtpEmail(request));
+    }
+
+    @PostMapping("/register/resend")
+    public ResponseEntity<AuthEmailService.AuthEmailResponse> resendSignupOtp(
+            @RequestBody AuthEmailService.ResendSignupOtpRequest request
+    ) {
+        return ResponseEntity.ok(authEmailService.resendSignupOtp(request));
+    }
+
+    @PostMapping("/password-recovery")
+    public ResponseEntity<AuthEmailService.AuthEmailResponse> requestPasswordRecovery(
+            @RequestBody AuthEmailService.PasswordRecoveryRequest request
+    ) {
+        return ResponseEntity.ok(authEmailService.sendPasswordRecoveryOtp(request));
+    }
 
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> getCurrentUser(@RequestHeader(value = "Authorization", required = false) String authHeader) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return ResponseEntity.status(401).body(Map.of("error", "Authorization header required"));
         }

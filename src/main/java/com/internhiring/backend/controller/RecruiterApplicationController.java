@@ -6,7 +6,9 @@ import com.internhiring.backend.dto.RecruiterApplicationResponse;
 import com.internhiring.backend.dto.RecruiterApplicationReviewRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldRequest;
 import com.internhiring.backend.dto.RecruiterFormFieldResponse;
+import com.internhiring.backend.dto.RecruiterSlaStatusResponse;
 import com.internhiring.backend.dto.CompanyResponse;
+import com.internhiring.backend.dto.MicroTaskSubmissionRecruiterResponse;
 import com.internhiring.backend.entity.AuditAction;
 import com.internhiring.backend.entity.AuditTargetType;
 import com.internhiring.backend.entity.RecruiterApplicationStatus;
@@ -14,8 +16,10 @@ import com.internhiring.backend.entity.User;
 import com.internhiring.backend.repository.UserRepository;
 import com.internhiring.backend.security.AuthenticatedUser;
 import com.internhiring.backend.service.AuditLogService;
+import com.internhiring.backend.service.MicroTaskService;
 import com.internhiring.backend.service.RecruiterApplicationService;
 import com.internhiring.backend.service.RecruiterFormFieldService;
+import com.internhiring.backend.service.SlaMetricsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +36,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.internhiring.backend.dto.CandidateApplicationResponse;
+import com.internhiring.backend.dto.CompareApplicationsRequest;
+import com.internhiring.backend.dto.RecruiterBlindDossierResponse;
 import com.internhiring.backend.dto.UpdateApplicationStatusRequest;
+import com.internhiring.backend.dto.UpdateRubricScoreRequest;
 import org.springframework.web.bind.annotation.PatchMapping;
 
 import java.util.List;
@@ -47,6 +54,8 @@ public class RecruiterApplicationController {
     private final RecruiterApplicationService applicationService;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final SlaMetricsService slaMetricsService;
+    private final MicroTaskService microTaskService;
 
     @GetMapping("/form-fields")
     public ResponseEntity<List<RecruiterFormFieldResponse>> getFields(
@@ -113,10 +122,18 @@ public class RecruiterApplicationController {
     }
 
     @GetMapping("/company")
-    @PreAuthorize("hasRole('RECRUITER')")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
     public ResponseEntity<CompanyResponse> getCompanyProfile(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return ResponseEntity.ok(applicationService.getCompanyProfile(currentUser(principal)));
+    }
+
+    @PutMapping("/company")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
+    public ResponseEntity<CompanyResponse> upsertCompanyProfile(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody RecruiterApplicationRequest request) {
+        return ResponseEntity.ok(applicationService.upsertCompanyProfile(currentUser(principal), request));
     }
 
     @GetMapping("/applications")
@@ -165,6 +182,54 @@ public class RecruiterApplicationController {
         return ResponseEntity.ok(responses);
     }
 
+    @GetMapping("/sla-status")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<RecruiterSlaStatusResponse> getSlaStatus(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(slaMetricsService.getRecruiterSlaStatus(principal.getId()));
+    }
+
+    @GetMapping("/jobs/{jobId}/applications/{applicationId}/submission")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<MicroTaskSubmissionRecruiterResponse> getApplicationSubmission(
+            @PathVariable Long jobId,
+            @PathVariable Long applicationId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(
+                microTaskService.getSubmissionForRecruiter(jobId, applicationId, principal.getId()));
+    }
+
+    @GetMapping("/jobs/{jobId}/applications/{applicationId}/dossier")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<RecruiterBlindDossierResponse> getApplicationDossier(
+            @PathVariable Long jobId,
+            @PathVariable Long applicationId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(
+                applicationService.getApplicationDossier(jobId, applicationId, principal.getId()));
+    }
+
+    @PostMapping("/jobs/{jobId}/applications/compare")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<List<RecruiterBlindDossierResponse>> compareApplications(
+            @PathVariable Long jobId,
+            @Valid @RequestBody CompareApplicationsRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(
+                applicationService.compareApplicationDossiers(jobId, request.applicationIds(), principal.getId()));
+    }
+
+    @PatchMapping("/jobs/{jobId}/applications/{applicationId}/rubric-score")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<RecruiterBlindDossierResponse> updateRubricScore(
+            @PathVariable Long jobId,
+            @PathVariable Long applicationId,
+            @Valid @RequestBody UpdateRubricScoreRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(
+                applicationService.updateRubricScores(jobId, applicationId, request, principal.getId()));
+    }
+
     @PatchMapping("/jobs/{jobId}/applications/{applicationId}/status")
     @PreAuthorize("hasRole('RECRUITER')")
     public ResponseEntity<?> updateJobApplicationStatus(
@@ -174,7 +239,13 @@ public class RecruiterApplicationController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
 
         try {
-            applicationService.updateApplicationStatus(jobId, applicationId, request.getStatus(), principal.getId());
+            applicationService.updateApplicationStatus(
+                    jobId,
+                    applicationId,
+                    request.getStatus(),
+                    request.getRejectionTags(),
+                    request.getRejectionNote(),
+                    principal.getId());
             return ResponseEntity.ok(Map.of("message", Translator.toLocale("api.success.status_update")));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

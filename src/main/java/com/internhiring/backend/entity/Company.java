@@ -76,6 +76,24 @@ public class Company {
     @Column(name = "map_url", columnDefinition = "TEXT")
     private String mapUrl;
 
+    @Column(name = "sla_total_evaluated", nullable = false, columnDefinition = "integer default 0")
+    private int slaTotalEvaluated = 0;
+
+    @Column(name = "sla_on_time_count", nullable = false, columnDefinition = "integer default 0")
+    private int slaOnTimeCount = 0;
+
+    @Column(name = "sla_overdue_active_count", nullable = false, columnDefinition = "integer default 0")
+    private int slaOverdueActiveCount = 0;
+
+    @Column(name = "sla_responded_count", nullable = false, columnDefinition = "integer default 0")
+    private int slaRespondedCount = 0;
+
+    @Column(name = "avg_response_hours")
+    private Double avgResponseHours;
+
+    @Column(name = "posting_blocked_by_sla", nullable = false, columnDefinition = "boolean default false")
+    private boolean postingBlockedBySla = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private LocalDateTime createdAt;

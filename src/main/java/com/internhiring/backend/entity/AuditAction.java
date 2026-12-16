@@ -3,6 +3,7 @@ package com.internhiring.backend.entity;
 public enum AuditAction {
     USER_ROLE_UPDATED,
     USER_RESTRICTION_UPDATED,
+    USER_DELETED,
     ADMIN_JOB_CREATED,
     ADMIN_JOB_UPDATED,
     ADMIN_JOB_TRASHED,

@@ -3,6 +3,10 @@ spring:
     import: optional:file:.env[.properties]
   application:
     name: Intern_Hiring_Backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   mail:
     host: ${SMTP_HOST:${EMAIL_HOST:}}
     port: ${SMTP_PORT:${EMAIL_PORT:587}}
@@ -22,14 +26,18 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    out-of-order: true
+    ignore-migration-patterns:
+      - "*:missing"
+      - "*:future"
   jpa:
     hibernate:
-      # WARNING: Use 'validate' or 'none' in production. Use Flyway/Liquibase for migrations.
-      ddl-auto: update
-    show-sql: true
+      # Use Flyway for schema migrations; override via JPA_DDL_AUTO only if needed locally.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_SHOW_SQL:false}
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 server:
@@ -43,10 +51,32 @@ cors:
   allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
   allowed-origin-patterns: ${CORS_ORIGIN_PATTERNS:https://*.onrender.com,https://*.vercel.app,https://*.netlify.app}
 
-# Admin seed account
+# Admin & default seed accounts (must provide ADMIN_PASSWORD or SEED_DEFAULT_PASSWORD to seed)
 admin:
-  email: ${ADMIN_EMAIL:admin@intern_hiring.com}
-  password: ${ADMIN_PASSWORD:123456789}
+  email: ${ADMIN_EMAIL:admin@intern-hiring.com.vn}
+  password: ${ADMIN_PASSWORD:}
+
+seed:
+  enabled: ${SEED_DEFAULT_ACCOUNTS_ENABLED:true}
+  admin-email: ${ADMIN_EMAIL:admin@intern-hiring.com.vn}
+  moderator-email: ${SEED_MODERATOR_EMAIL:moderator@intern-hiring.com.vn}
+  candidate-email: ${SEED_CANDIDATE_EMAIL:candidate@intern-hiring.com.vn}
+  recruiter-email: ${SEED_RECRUITER_EMAIL:recruiter@intern-hiring.com.vn}
+  default-password: ${SEED_DEFAULT_PASSWORD:${ADMIN_PASSWORD:}}
+
+app:
+  test-mode: ${TEST_MODE:false}
+  housekeeping:
+    enabled: ${HOUSEKEEPING_ENABLED:true}
+    cron: ${HOUSEKEEPING_CRON:0 30 3 * * *}
+    stale-order-days: ${HOUSEKEEPING_STALE_ORDER_DAYS:30}
+    read-notification-days: ${HOUSEKEEPING_READ_NOTIFICATION_DAYS:30}
+    unread-notification-days: ${HOUSEKEEPING_UNREAD_NOTIFICATION_DAYS:90}
+    webhook-event-days: ${HOUSEKEEPING_WEBHOOK_EVENT_DAYS:30}
+    practice-proof-days: ${HOUSEKEEPING_PRACTICE_PROOF_DAYS:7}
+    abandoned-viva-hours: ${HOUSEKEEPING_ABANDONED_VIVA_HOURS:24}
+    ai-usage-log-days: ${HOUSEKEEPING_AI_USAGE_LOG_DAYS:60}
+    audit-log-days: ${HOUSEKEEPING_AUDIT_LOG_DAYS:180}
 
 # Supabase Configuration
 supabase:
@@ -65,13 +95,72 @@ email:
     api-key: ${RESEND_API_KEY:}
     from: ${EMAIL_FROM:InternHiring <onboarding@resend.dev>}
 
+stripe:
+  public-key: ${STRIPE_PUBLIC_KEY:}
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  currency: ${STRIPE_CURRENCY:vnd}
+  default-return-url: ${STRIPE_DEFAULT_RETURN_URL:http://localhost:5173/purchase}
+
+# Mock payment endpoint grants real membership; enable only for local development.
+payment:
+  simulation:
+    enabled: ${PAYMENT_SIMULATION_ENABLED:${TEST_MODE:false}}
+
+security:
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    window-seconds: ${RATE_LIMIT_WINDOW_SECONDS:60}
+    auth-max-requests: ${RATE_LIMIT_AUTH_MAX:30}
+    purchase-max-requests: ${RATE_LIMIT_PURCHASE_MAX:20}
+    api-max-requests: ${RATE_LIMIT_API_MAX:120}
+    micro-task-submit-max-requests: ${RATE_LIMIT_MICRO_TASK_SUBMIT_MAX:10}
+
+sla:
+  reminder-hours: ${SLA_REMINDER_HOURS:24}
+  grace-days: ${SLA_GRACE_DAYS:7}
+  monitor:
+    fixed-rate-ms: ${SLA_MONITOR_FIXED_RATE_MS:900000}
+    initial-delay-ms: ${SLA_MONITOR_INITIAL_DELAY_MS:60000}
+
+micro-task:
+  snapshot-grace-seconds: ${MICRO_TASK_SNAPSHOT_GRACE_SECONDS:15}
+  submit-grace-seconds: ${MICRO_TASK_SUBMIT_GRACE_SECONDS:30}
+  defense-duration-seconds: ${MICRO_TASK_DEFENSE_DURATION_SECONDS:65}
+  abandoned-in-progress-grace-minutes: ${MICRO_TASK_ABANDONED_IN_PROGRESS_GRACE_MINUTES:5}
+  abandoned-defense-grace-minutes: ${MICRO_TASK_ABANDONED_DEFENSE_GRACE_MINUTES:2}
+
+gemini:
+  enabled: ${GEMINI_ENABLED:true}
+  api-key: ${GEMINI_API_KEY:}
+  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+  connect-timeout-ms: ${GEMINI_CONNECT_TIMEOUT_MS:2000}
+  read-timeout-ms: ${GEMINI_READ_TIMEOUT_MS:4000}
+  min-submission-chars: ${GEMINI_MIN_SUBMISSION_CHARS:50}
+
+github:
+  api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+  token: ${GITHUB_API_TOKEN:}
+  connect-timeout-ms: ${GITHUB_CONNECT_TIMEOUT_MS:2500}
+  read-timeout-ms: ${GITHUB_READ_TIMEOUT_MS:5000}
+  max-files-analyzed: ${GITHUB_MAX_FILES_ANALYZED:6}
+  max-chars-per-file: ${GITHUB_MAX_CHARS_PER_FILE:3500}
+  cache-ttl-minutes: ${GITHUB_CACHE_TTL_MINUTES:15}
+
+authenticity:
+  viva-questions-count: ${VIVA_QUESTIONS_COUNT:3}
+  viva-seconds-per-question: ${VIVA_SECONDS_PER_QUESTION:90}
+
 ---
 spring:
   config:
     activate:
       on-profile: test
+  flyway:
+    enabled: false
   datasource:
-    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE
     driver-class-name: org.h2.Driver
     username: sa
     password: 
@@ -84,3 +173,20 @@ spring:
   h2:
     console:
       enabled: true
+
+gemini:
+  enabled: false
+  api-key: ""
+
+github:
+  token: ""
+
+seed:
+  enabled: false
+
+app:
+  test-mode: false
+
+payment:
+  simulation:
+    enabled: false
