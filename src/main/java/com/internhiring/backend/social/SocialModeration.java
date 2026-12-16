@@ -30,7 +30,7 @@ class SocialModeration {
     @Transactional
     void report(long viewer,NewReport input) {
         db.lockUser(viewer);
-        db.requireMember(viewer);
+        db.requireActiveUser(viewer);
         if (input.kind()==null) throw new IllegalArgumentException("social.invalidFilter");
         var args=Map.of("viewer",viewer,"target",input.targetId(),"reason",text(input.reason(),500),"kind",input.kind().name());
         switch(input.kind()) {
@@ -50,7 +50,11 @@ class SocialModeration {
 
     List<Report> list(boolean reviewed, Long cursor) {
         return db.rows("""
-            select r.id,r.kind,r.target_id,r.reason,coalesce(p.body,c.body,m.body) as body,r.decision,r.reviewed_by,r.reviewed_at
+            select r.id,r.kind,r.target_id,r.reason,
+                   coalesce(p.body,c.body,nullif(m.body,''),m.attachment_name,
+                            case when m.shared_post_id is not null then concat('Shared post #', cast(m.shared_post_id as varchar)) else null end,
+                            m.body) as body,
+                   r.decision,r.reviewed_by,r.reviewed_at
             from social.reports r
             left join social.posts p on r.kind='POST' and p.id=r.target_id
             left join social.comments c on r.kind='COMMENT' and c.id=r.target_id

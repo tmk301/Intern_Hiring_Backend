@@ -3,10 +3,15 @@ package com.internhiring.backend.social;
 import com.internhiring.backend.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import java.util.*;
+import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
@@ -15,18 +20,12 @@ class SocialController {
     private final SocialAccess access;
     private final NetworkDirectory directory;
     private final NetworkFeed feed;
+    private final SocialMediaService media;
     private final SocialModeration moderation;
-
-    record Text(String body) {}
 
     @GetMapping("/access")
     Map<String,Boolean> access(@AuthenticationPrincipal AuthenticatedUser user) {
         return Map.of("enabled",access.allowed(user));
-    }
-
-    @GetMapping("/me")
-    NetworkDirectory.Profile me(@AuthenticationPrincipal AuthenticatedUser user) {
-        return directory.profile(user.getId(),user.getId());
     }
 
     @GetMapping("/profiles")
@@ -83,14 +82,65 @@ class SocialController {
         return feed.post(user.getId(),id);
     }
 
+    @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    SocialMediaService.UploadedMedia uploadMedia(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("kind") String kind) {
+        return media.upload(user.getId(), file, kind);
+    }
+
+    @GetMapping("/media/{storedKey}")
+    ResponseEntity<ResourceRegion> getMedia(
+            @PathVariable String storedKey,
+            @RequestHeader HttpHeaders headers) {
+        return media.serveLocal(storedKey, headers);
+    }
+
+    @GetMapping("/draft")
+    ResponseEntity<NetworkFeed.SavedDraft> getDraft(@AuthenticationPrincipal AuthenticatedUser user) {
+        return feed.getDraft(user.getId())
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PutMapping("/draft")
+    NetworkFeed.SavedDraft saveDraft(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestBody NetworkFeed.PostInput input) {
+        return feed.saveDraft(user.getId(), input);
+    }
+
+    @DeleteMapping("/draft")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteDraft(@AuthenticationPrincipal AuthenticatedUser user) {
+        feed.deleteDraft(user.getId());
+    }
+
     @PostMapping("/posts")
-    NetworkFeed.Post create(@AuthenticationPrincipal AuthenticatedUser user, @RequestBody NetworkFeed.Draft input) {
-        return feed.create(user.getId(),input);
+    NetworkFeed.Post create(@AuthenticationPrincipal AuthenticatedUser user, @RequestBody NetworkFeed.PostInput input) {
+        return feed.create(user.getId(), input);
     }
 
     @PutMapping("/posts/{id}")
-    NetworkFeed.Post edit(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id, @RequestBody Text input) {
-        return feed.edit(user.getId(),id,input.body());
+    NetworkFeed.Post edit(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id, @RequestBody NetworkFeed.PostInput input) {
+        return feed.edit(user.getId(), id, input);
+    }
+
+    @PostMapping("/posts/{id}/publish-now")
+    NetworkFeed.Post publishNow(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        return feed.publishNow(user.getId(), id);
+    }
+
+    @PostMapping("/posts/{id}/share")
+    NetworkFeed.Post share(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable long id,
+            @RequestBody(required = false) NetworkFeed.ShareInput input) {
+        return feed.share(
+                user.getId(),
+                id,
+                input != null ? input : new NetworkFeed.ShareInput("", "PUBLIC", "EVERYONE"));
     }
 
     @DeleteMapping("/posts/{id}")
@@ -111,14 +161,38 @@ class SocialController {
         feed.like(user.getId(),id,false);
     }
 
+    @PutMapping("/posts/{id}/save")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void savePost(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        feed.savePost(user.getId(), id, true);
+    }
+
+    @DeleteMapping("/posts/{id}/save")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unsavePost(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        feed.savePost(user.getId(), id, false);
+    }
+
     @GetMapping("/posts/{id}/comments")
     List<NetworkFeed.Comment> comments(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id, @RequestParam(required=false) Long before) {
         return feed.comments(user.getId(),id,before);
     }
 
     @PostMapping("/posts/{id}/comments")
-    NetworkFeed.Comment comment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id, @RequestBody Text input) {
-        return feed.comment(user.getId(),id,input.body());
+    NetworkFeed.Comment comment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id, @RequestBody NetworkFeed.CommentInput input) {
+        return feed.comment(user.getId(),id,input);
+    }
+
+    @PutMapping("/comments/{id}/like")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void likeComment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        feed.likeComment(user.getId(), id, true);
+    }
+
+    @DeleteMapping("/comments/{id}/like")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unlikeComment(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+        feed.likeComment(user.getId(), id, false);
     }
 
     @PostMapping("/reports")

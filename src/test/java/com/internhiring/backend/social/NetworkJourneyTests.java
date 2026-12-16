@@ -32,6 +32,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 import javax.sql.DataSource;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -42,6 +43,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"admin.password=", "security.rate-limit.enabled=false", "social.enabled=true",
+                      "social.media.local-dir=${java.io.tmpdir}/internhiring-social-test-media",
                       "spring.datasource.url=jdbc:h2:mem:socialtest;NON_KEYWORDS=VALUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -70,13 +72,42 @@ class NetworkJourneyTests {
     private RestClient http;
     private JdbcTemplate jdbc;
     private long a, b, c;
+    private long migratedUser;
 
-    @BeforeAll void schema() {
+    @BeforeAll void schema() throws SQLException {
         jdbc = new JdbcTemplate(database);
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V31__professional_network.sql"),
                 new ClassPathResource("db/migration/V32__social_moderation_audit_constraints.sql")
         ).execute(database);
+        alignH2ForeignKeyNames();
+        migratedUser = member("Legacy");
+        jdbc.update("insert into social.profiles(user_id,headline,bio) values (?, 'Old title', 'Old text')", migratedUser);
+        jdbc.update("insert into social.posts(author_id,body,shared_job) values (?, 'Existing post', false)", migratedUser);
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V36__link_social_activity_to_users.sql"),
+                new ClassPathResource("db/migration/V37__social_feed_composer_features.sql"),
+                new ClassPathResource("db/migration/V38__message_attachments.sql"),
+                new ClassPathResource("db/migration/V39__comment_likes_replies_mentions.sql"),
+                new ClassPathResource("db/migration/V40__post_shares.sql"),
+                new ClassPathResource("db/migration/V41__saved_posts.sql"),
+                new ClassPathResource("db/migration/V42__message_shared_posts.sql")
+        ).execute(database);
+    }
+
+    // V31 let the database name its foreign keys. V36 uses PostgreSQL's generated names.
+    private void alignH2ForeignKeyNames() throws SQLException {
+        try (var connection = database.getConnection()) {
+            var metadata = connection.getMetaData();
+            if (!metadata.getDatabaseProductName().equals("H2")) return;
+            try (var keys = metadata.getExportedKeys(null, "SOCIAL", "PROFILES")) {
+                while (keys.next()) {
+                    String table = keys.getString("FKTABLE_NAME");
+                    String name = table + "_" + keys.getString("FKCOLUMN_NAME") + "_fkey";
+                    jdbc.execute("alter table social." + table + " rename constraint " + keys.getString("FK_NAME") + " to " + name);
+                }
+            }
+        }
     }
     @AfterAll void clearNetworkSchema() {
         // Hibernate owns the disposable baseline tables, Flyway's network schema is externally initialized here.
@@ -96,8 +127,11 @@ class NetworkJourneyTests {
         user.setFirstName(name);
         user.setRole(role);
         user = users.save(user);
-        when(tokens.verifyToken("user-"+user.getId())).thenReturn(Jwts.claims().subject(user.getSupabaseId().toString()).build());
+        mockToken(user);
         return user.getId();
+    }
+    void mockToken(User user) {
+        when(tokens.verifyToken("user-"+user.getId())).thenReturn(Jwts.claims().subject(user.getSupabaseId().toString()).build());
     }
     String jwtFor(long userId, long expEpochSeconds) {
         User user = users.findById(userId).orElseThrow();
@@ -142,17 +176,36 @@ class NetworkJourneyTests {
                 .get(5, TimeUnit.SECONDS);
     }
 
-    @Test void registeredUsersCanUseNetworkImmediatelyWithoutOptIn() {
+    @Test void migratedAccountKeepsItsPostsAndCanPublishWithoutExposingArchivedFields() {
+        mockToken(users.findById(migratedUser).orElseThrow());
+        assertThat(jdbc.queryForObject("select bio from social.legacy_profile_fields where user_id=?", String.class, migratedUser))
+                .isEqualTo("Old text");
+        var account = call(a,"GET","social/profiles/"+migratedUser,null,200);
+        assertThat(account.fieldNames()).toIterable().doesNotContain("joined", "headline", "bio");
+        var oldPost = call(a,"GET","social/posts?authorId="+migratedUser,null,200).get(0);
+        assertThat(oldPost.get("body").asText()).isEqualTo("Existing post");
+        assertThat(oldPost.has("headline")).isFalse();
+        call(migratedUser,"POST","social/posts",Map.of("body","New post"),200);
+
+        // The repository soft-deletes users. Exercise the FK cascade with a physical delete.
+        jdbc.update("delete from users where id=?", migratedUser);
+        assertThat(jdbc.queryForObject("select count(*) from social.posts where author_id=?", Long.class, migratedUser)).isZero();
+    }
+
+    @Test void registeredAccountsCanUseTheNetworkImmediately() {
         var profile=call(a,"GET","social/profiles/"+b,null,200);
         assertThat(profile.path("name").asText()).isEqualTo("Bao");
-        assertThat(profile.has("email") || profile.has("cvList") || profile.has("phoneNumber")).isFalse();
+        assertThat(profile.fieldNames()).toIterable()
+                .doesNotContain("email", "cvList", "phoneNumber", "dob", "joined", "headline", "bio");
         assertThat(call(a,"GET","social/profiles?search=Bao",null,200))
                 .anySatisfy(p -> assertThat(p.get("id").asLong()).isEqualTo(b));
         var post=call(b,"POST","social/posts",Map.of("body","Internship opportunity"),200);
+        assertThat(post.has("headline")).isFalse();
         assertThat(call(c,"GET","social/posts",null,200).get(0).get("id")).isEqualTo(post.get("id"));
         assertThat(call(a,"GET","social/posts?scope=connections",null,200)).isEmpty();
         call(a,"POST","messaging/conversations/"+b,null,403);
         connect();
+        assertThat(jdbc.queryForObject("select count(*) from social.legacy_profile_fields where user_id in (?,?)", Long.class, a, b)).isZero();
         assertThat(call(a,"GET","social/posts?scope=connections",null,200).get(0).get("id")).isEqualTo(post.get("id"));
         var thread=call(a,"POST","messaging/conversations/"+b,null,200).get("id").asLong();
         var path="messaging/conversations/"+thread+"/messages";
@@ -269,9 +322,14 @@ class NetworkJourneyTests {
     }
 
     @Test void sharedJobFallbackWhenHiddenExpiredOrDeletedAndPostEditDelete() {
+        long recruiterId = member("HiringRecruiter", Role.RECRUITER);
+        long otherRecruiterId = member("OtherRecruiter", Role.RECRUITER);
+        User recruiter = users.findById(recruiterId).orElseThrow();
+
         Job openJob = new Job();
         openJob.setTitle("Backend Intern");
         openJob.setCompany("F Foundation");
+        openJob.setRecruiter(recruiter);
         openJob.setStatus(JobStatus.APPROVED);
         openJob.setHidden(false);
         openJob.setApplicationDeadline(LocalDate.now().plusDays(14));
@@ -279,25 +337,30 @@ class NetworkJourneyTests {
 
         Job pendingJob = new Job();
         pendingJob.setTitle("Pending Role");
+        pendingJob.setRecruiter(recruiter);
         pendingJob.setStatus(JobStatus.PENDING);
         pendingJob = jobs.save(pendingJob);
 
         Job expiredJob = new Job();
         expiredJob.setTitle("Expired Role");
+        expiredJob.setRecruiter(recruiter);
         expiredJob.setStatus(JobStatus.APPROVED);
         expiredJob.setApplicationDeadline(LocalDate.now().minusDays(1));
         expiredJob = jobs.save(expiredJob);
 
-        call(a, "POST", "social/posts", Map.of("body", "Cannot share pending", "jobId", pendingJob.getId()), 404);
-        call(a, "POST", "social/posts", Map.of("body", "Cannot share expired", "jobId", expiredJob.getId()), 404);
+        // Candidates cannot attach jobs; recruiters cannot attach another recruiter's job or non-open jobs.
+        call(a, "POST", "social/posts", Map.of("body", "Candidate cannot attach job", "jobId", openJob.getId()), 403);
+        call(otherRecruiterId, "POST", "social/posts", Map.of("body", "Other recruiter job", "jobId", openJob.getId()), 404);
+        call(recruiterId, "POST", "social/posts", Map.of("body", "Cannot share pending", "jobId", pendingJob.getId()), 404);
+        call(recruiterId, "POST", "social/posts", Map.of("body", "Cannot share expired", "jobId", expiredJob.getId()), 404);
 
-        JsonNode created = call(a, "POST", "social/posts", Map.of("body", "Hiring now!", "jobId", openJob.getId()), 200);
+        JsonNode created = call(recruiterId, "POST", "social/posts", Map.of("body", "Hiring now!", "jobId", openJob.getId()), 200);
         long postId = created.get("id").asLong();
         assertThat(created.get("sharedJob").asBoolean()).isTrue();
         assertThat(created.get("jobId").asLong()).isEqualTo(openJob.getId());
         assertThat(created.get("jobTitle").asText()).isEqualTo("Backend Intern");
 
-        JsonNode edited = call(a, "PUT", "social/posts/" + postId, Map.of("body", "Updated hiring note"), 200);
+        JsonNode edited = call(recruiterId, "PUT", "social/posts/" + postId, Map.of("body", "Updated hiring note"), 200);
         assertThat(edited.get("body").asText()).isEqualTo("Updated hiring note");
         assertThat(edited.get("jobId").asLong()).isEqualTo(openJob.getId());
         call(b, "PUT", "social/posts/" + postId, Map.of("body", "Hijack"), 404);
@@ -326,7 +389,7 @@ class NetworkJourneyTests {
         assertThat(afterSoftDelete.get("jobId").isNull()).isTrue();
 
         call(b, "DELETE", "social/posts/" + postId, null, 404);
-        call(a, "DELETE", "social/posts/" + postId, null, 204);
+        call(recruiterId, "DELETE", "social/posts/" + postId, null, 204);
         call(b, "GET", "social/posts/" + postId, null, 404);
     }
 
@@ -507,9 +570,14 @@ class NetworkJourneyTests {
 
     @Test void postSearchMatchesBodyJobAndAuthorRespectingBlocksHiddenAndWildcards() {
         long mod = member("SearchMod", Role.MODERATOR);
+        User userB = users.findById(b).orElseThrow();
+        userB.setRole(Role.RECRUITER);
+        users.save(userB);
+
         Job job = new Job();
         job.setTitle("React TypeScript Intern");
         job.setCompany("MSC Labs");
+        job.setRecruiter(userB);
         job.setStatus(JobStatus.APPROVED);
         job.setHidden(false);
         job.setApplicationDeadline(LocalDate.now().plusDays(10));
@@ -584,5 +652,499 @@ class NetworkJourneyTests {
         call(a, "PUT", "social/blocks/" + b, null, 204);
         call(a, "GET", "social/profiles/" + b, null, 404);
         assertThat(call(a, "GET", "social/posts?authorId=" + b, null, 200)).isEmpty();
+    }
+
+    @Test void visibilityAndCommentPoliciesAreEnforcedOnPostsAndComments() {
+        connect(); // a and b are connected; c is not connected to a.
+
+        long onlyMeId = call(a, "POST", "social/posts", Map.of(
+                "body", "Private journal entry",
+                "visibility", "ONLY_ME",
+                "commentPolicy", "EVERYONE"
+        ), 200).get("id").asLong();
+
+        long connectionsOnlyId = call(a, "POST", "social/posts", Map.of(
+                "body", "Connections update",
+                "visibility", "CONNECTIONS",
+                "commentPolicy", "CONNECTIONS"
+        ), 200).get("id").asLong();
+
+        long publicDisabledCommentsId = call(a, "POST", "social/posts", Map.of(
+                "body", "Public announcement no replies",
+                "visibility", "PUBLIC",
+                "commentPolicy", "DISABLED"
+        ), 200).get("id").asLong();
+
+        long publicConnectionsCommentsId = call(a, "POST", "social/posts", Map.of(
+                "body", "Public post, connections comment",
+                "visibility", "PUBLIC",
+                "commentPolicy", "CONNECTIONS"
+        ), 200).get("id").asLong();
+
+        // ONLY_ME visible strictly to author.
+        assertThat(call(a, "GET", "social/posts/" + onlyMeId, null, 200).path("visibility").asText()).isEqualTo("ONLY_ME");
+        call(b, "GET", "social/posts/" + onlyMeId, null, 404);
+        call(c, "GET", "social/posts/" + onlyMeId, null, 404);
+        assertThat(call(b, "GET", "social/posts?scope=discover&search=Private+journal+entry", null, 200)).isEmpty();
+
+        // CONNECTIONS visible to author and connected peer b, hidden from c.
+        assertThat(call(b, "GET", "social/posts/" + connectionsOnlyId, null, 200).path("canComment").asBoolean()).isTrue();
+        call(c, "GET", "social/posts/" + connectionsOnlyId, null, 404);
+        assertThat(call(c, "GET", "social/posts?authorId=" + a, null, 200))
+                .noneSatisfy(p -> assertThat(p.get("id").asLong()).isEqualTo(connectionsOnlyId));
+
+        // DISABLED comment policy blocks even author and connections.
+        assertThat(call(a, "GET", "social/posts/" + publicDisabledCommentsId, null, 200).path("canComment").asBoolean()).isFalse();
+        call(a, "POST", "social/posts/" + publicDisabledCommentsId + "/comments", Map.of("body", "Author blocked"), 403);
+        call(b, "POST", "social/posts/" + publicDisabledCommentsId + "/comments", Map.of("body", "Peer blocked"), 403);
+
+        // CONNECTIONS comment policy allows author and b, denies c.
+        assertThat(call(c, "GET", "social/posts/" + publicConnectionsCommentsId, null, 200).path("canComment").asBoolean()).isFalse();
+        call(c, "POST", "social/posts/" + publicConnectionsCommentsId + "/comments", Map.of("body", "Stranger comment"), 403);
+        call(b, "POST", "social/posts/" + publicConnectionsCommentsId + "/comments", Map.of("body", "Connected comment"), 200);
+        call(a, "POST", "social/posts/" + publicConnectionsCommentsId + "/comments", Map.of("body", "Author comment"), 200);
+    }
+
+    @Test void singleDraftPerUserAndScheduledPostsLifecycle() {
+        // Initially no draft (204).
+        call(a, "GET", "social/draft", null, 204);
+
+        // Save draft #1, then overwrite with draft #2 -> strictly 1 row per user.
+        JsonNode draft1 = call(a, "PUT", "social/draft", Map.of(
+                "body", "First draft text",
+                "visibility", "CONNECTIONS",
+                "commentPolicy", "DISABLED"
+        ), 200);
+        assertThat(draft1.path("body").asText()).isEqualTo("First draft text");
+        assertThat(draft1.path("visibility").asText()).isEqualTo("CONNECTIONS");
+
+        call(a, "PUT", "social/draft", Map.of(
+                "body", "Updated single draft",
+                "visibility", "ONLY_ME",
+                "commentPolicy", "CONNECTIONS"
+        ), 200);
+
+        JsonNode fetchedDraft = call(a, "GET", "social/draft", null, 200);
+        assertThat(fetchedDraft.path("body").asText()).isEqualTo("Updated single draft");
+        assertThat(fetchedDraft.path("visibility").asText()).isEqualTo("ONLY_ME");
+        assertThat(jdbc.queryForObject("select count(*) from social.post_drafts where author_id = ?", Integer.class, a)).isEqualTo(1);
+
+        // Publishing with clearDraft=true removes the draft.
+        call(a, "POST", "social/posts", Map.of("body", "Published from draft", "clearDraft", true), 200);
+        call(a, "GET", "social/draft", null, 204);
+
+        // Deleting a draft works cleanly.
+        call(a, "PUT", "social/draft", Map.of("body", "Disposable draft"), 200);
+        call(a, "DELETE", "social/draft", null, 204);
+        call(a, "GET", "social/draft", null, 204);
+
+        // Past schedule is rejected.
+        String pastTime = LocalDateTime.now().minusMinutes(5).withNano(0).toString();
+        call(a, "POST", "social/posts", Map.of("body", "Too late", "scheduledAt", pastTime), 400);
+
+        // Future schedule stays hidden from others and discover feed, visible only in author's scheduled scope.
+        String futureTime = LocalDateTime.now().plusHours(2).withNano(0).toString();
+        long scheduledId = call(a, "POST", "social/posts", Map.of(
+                "body", "Scheduled launch post",
+                "visibility", "PUBLIC",
+                "scheduledAt", futureTime
+        ), 200).get("id").asLong();
+
+        assertThat(call(a, "GET", "social/posts?scope=scheduled", null, 200))
+                .anySatisfy(p -> assertThat(p.get("id").asLong()).isEqualTo(scheduledId));
+        assertThat(call(b, "GET", "social/posts?scope=discover", null, 200))
+                .noneSatisfy(p -> assertThat(p.get("id").asLong()).isEqualTo(scheduledId));
+        call(b, "GET", "social/posts/" + scheduledId, null, 404);
+        call(a, "PUT", "social/posts/" + scheduledId + "/like", null, 403);
+
+        // Publish-now makes the scheduled post live immediately.
+        JsonNode live = call(a, "POST", "social/posts/" + scheduledId + "/publish-now", null, 200);
+        assertThat(live.path("scheduledAt").isNull()).isTrue();
+        assertThat(call(a, "GET", "social/posts?scope=scheduled", null, 200))
+                .noneSatisfy(p -> assertThat(p.get("id").asLong()).isEqualTo(scheduledId));
+        assertThat(call(b, "GET", "social/posts/" + scheduledId, null, 200).path("body").asText())
+                .isEqualTo("Scheduled launch post");
+    }
+
+    private JsonNode uploadMedia(long who, String kind, String fileName, String contentType, byte[] bytes, int expectedStatus) {
+        var body = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        var resource = new org.springframework.core.io.ByteArrayResource(bytes) {
+            @Override public String getFilename() { return fileName; }
+        };
+        var partHeaders = new org.springframework.http.HttpHeaders();
+        partHeaders.setContentType(org.springframework.http.MediaType.parseMediaType(contentType));
+        body.add("file", new org.springframework.http.HttpEntity<>(resource, partHeaders));
+        body.add("kind", kind);
+        return http.post().uri("/api/social/media")
+                .header("Authorization", "Bearer user-" + who)
+                .contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange((req, res) -> {
+                    String payload = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                    assertThat(res.getStatusCode().value()).as("upload %s %s: %s", kind, fileName, payload).isEqualTo(expectedStatus);
+                    return payload.isBlank() ? mapper.nullNode() : mapper.readTree(payload);
+                });
+    }
+
+    @Test void mediaUploadsEnforceLimitsSupportStreamingAndAttachToPosts() {
+        // Reject oversized image (>5MB) and invalid image MIME.
+        uploadMedia(a, "IMAGE", "huge.png", "image/png", new byte[5 * 1024 * 1024 + 10], 400);
+        uploadMedia(a, "IMAGE", "fake.txt", "text/plain", "not-an-image".getBytes(StandardCharsets.UTF_8), 400);
+        // Reject oversized file (>10MB).
+        uploadMedia(a, "FILE", "huge.bin", "application/octet-stream", new byte[10 * 1024 * 1024 + 10], 400);
+
+        // Upload valid image, video, and arbitrary file.
+        JsonNode img = uploadMedia(a, "IMAGE", "photo.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4}, 200);
+        JsonNode vid = uploadMedia(a, "VIDEO", "clip.mp4", "video/mp4", "0123456789abcdefghij".getBytes(StandardCharsets.UTF_8), 200);
+        JsonNode doc = uploadMedia(a, "FILE", "notes.csv", "text/csv", "col1,col2\n1,2".getBytes(StandardCharsets.UTF_8), 200);
+
+        // Verify Range streaming on video (206) and attachment download header on file.
+        http.get().uri(vid.get("url").asText()).header("Range", "bytes=0-9").exchange((req, res) -> {
+            assertThat(res.getStatusCode().value()).isEqualTo(206);
+            assertThat(res.getBody().readAllBytes()).hasSize(10);
+            return null;
+        });
+        http.get().uri(doc.get("url").asText()).exchange((req, res) -> {
+            assertThat(res.getStatusCode().value()).isEqualTo(200);
+            assertThat(res.getHeaders().getFirst("Content-Disposition")).contains("attachment");
+            return null;
+        });
+
+        // Media-only post (empty body) succeeds with hydrated attachments.
+        List<Map<String, Object>> attachments = List.of(
+                Map.of("kind", "IMAGE", "url", img.get("url").asText(), "fileName", "photo.png", "contentType", "image/png", "sizeBytes", 8),
+                Map.of("kind", "VIDEO", "url", vid.get("url").asText(), "fileName", "clip.mp4", "contentType", "video/mp4", "sizeBytes", 20),
+                Map.of("kind", "FILE", "url", doc.get("url").asText(), "fileName", "notes.csv", "contentType", "text/csv", "sizeBytes", 13)
+        );
+        JsonNode mediaPost = call(a, "POST", "social/posts", Map.of("body", "", "attachments", attachments), 200);
+        assertThat(mediaPost.path("body").asText()).isEmpty();
+        assertThat(mediaPost.path("attachments")).hasSize(3);
+        assertThat(mediaPost.path("attachments").get(0).path("kind").asText()).isEqualTo("IMAGE");
+        assertThat(mediaPost.path("attachments").get(1).path("kind").asText()).isEqualTo("VIDEO");
+        assertThat(mediaPost.path("attachments").get(2).path("kind").asText()).isEqualTo("FILE");
+
+        // Up to 5 combined attachments across IMAGE/VIDEO/FILE succeed; 6 combined attachments are rejected.
+        List<Map<String, Object>> fiveMixed = List.of(
+                Map.of("kind", "IMAGE", "url", img.get("url").asText(), "fileName", "i1.png", "contentType", "image/png", "sizeBytes", 8),
+                Map.of("kind", "IMAGE", "url", img.get("url").asText(), "fileName", "i2.png", "contentType", "image/png", "sizeBytes", 8),
+                Map.of("kind", "VIDEO", "url", vid.get("url").asText(), "fileName", "v1.mp4", "contentType", "video/mp4", "sizeBytes", 20),
+                Map.of("kind", "VIDEO", "url", vid.get("url").asText(), "fileName", "v2.mp4", "contentType", "video/mp4", "sizeBytes", 20),
+                Map.of("kind", "FILE", "url", doc.get("url").asText(), "fileName", "d1.csv", "contentType", "text/csv", "sizeBytes", 13)
+        );
+        JsonNode fivePost = call(a, "POST", "social/posts", Map.of("body", "Five mixed attachments", "attachments", fiveMixed), 200);
+        assertThat(fivePost.path("attachments")).hasSize(5);
+
+        List<Map<String, Object>> sixMixed = new ArrayList<>(fiveMixed);
+        sixMixed.add(Map.of("kind", "FILE", "url", doc.get("url").asText(), "fileName", "d2.csv", "contentType", "text/csv", "sizeBytes", 13));
+        call(a, "POST", "social/posts", Map.of("body", "Six attachments", "attachments", sixMixed), 400);
+    }
+
+    private JsonNode uploadMessageMedia(long who, String kind, String fileName, String contentType, byte[] bytes, int expectedStatus) {
+        var body = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        var resource = new org.springframework.core.io.ByteArrayResource(bytes) {
+            @Override public String getFilename() { return fileName; }
+        };
+        var partHeaders = new org.springframework.http.HttpHeaders();
+        partHeaders.setContentType(org.springframework.http.MediaType.parseMediaType(contentType));
+        body.add("file", new org.springframework.http.HttpEntity<>(resource, partHeaders));
+        body.add("kind", kind);
+        return http.post().uri("/api/messaging/media")
+                .header("Authorization", "Bearer user-" + who)
+                .contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange((req, res) -> {
+                    String payload = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                    assertThat(res.getStatusCode().value()).as("msg upload %s %s: %s", kind, fileName, payload).isEqualTo(expectedStatus);
+                    return payload.isBlank() ? mapper.nullNode() : mapper.readTree(payload);
+                });
+    }
+
+    @Test void directMessagesSupportSingleAttachmentUpToTwoMegabytesAndMaskWhenHidden() {
+        connect();
+        long threadId = call(a, "POST", "messaging/conversations/" + b, null, 200).get("id").asLong();
+
+        // Reject >2MB image/file and reject VIDEO on messaging media upload.
+        uploadMessageMedia(a, "IMAGE", "big.png", "image/png", new byte[2 * 1024 * 1024 + 5], 400);
+        uploadMessageMedia(a, "FILE", "big.pdf", "application/pdf", new byte[2 * 1024 * 1024 + 5], 400);
+        uploadMessageMedia(a, "VIDEO", "clip.mp4", "video/mp4", "video-bytes".getBytes(StandardCharsets.UTF_8), 400);
+
+        // Upload valid <=2MB image and file.
+        JsonNode img = uploadMessageMedia(a, "IMAGE", "shot.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4}, 200);
+        JsonNode file = uploadMessageMedia(a, "FILE", "resume.pdf", "application/pdf", "%PDF-1.4 sample".getBytes(StandardCharsets.UTF_8), 200);
+
+        // Reject forged oversized or VIDEO attachment directly on message send.
+        call(a, "POST", "messaging/conversations/" + threadId + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "bad size",
+                "attachment", Map.of("kind", "FILE", "url", file.get("url").asText(), "fileName", "big.pdf", "contentType", "application/pdf", "sizeBytes", 2 * 1024 * 1024 + 1)
+        ), 400);
+        call(a, "POST", "messaging/conversations/" + threadId + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "bad kind",
+                "attachment", Map.of("kind", "VIDEO", "url", file.get("url").asText(), "fileName", "v.mp4", "contentType", "video/mp4", "sizeBytes", 100)
+        ), 400);
+
+        // Attachment-only message (blank body) succeeds and is idempotent on retry.
+        String clientId = UUID.randomUUID().toString();
+        Map<String, Object> imgPayload = Map.of(
+                "clientMessageId", clientId,
+                "body", "",
+                "attachment", Map.of("kind", "IMAGE", "url", img.get("url").asText(), "fileName", "shot.png", "contentType", "image/png", "sizeBytes", 8)
+        );
+        JsonNode sentImg = call(a, "POST", "messaging/conversations/" + threadId + "/messages", imgPayload, 200);
+        JsonNode retriedImg = call(a, "POST", "messaging/conversations/" + threadId + "/messages", imgPayload, 200);
+        assertThat(retriedImg.get("id").asLong()).isEqualTo(sentImg.get("id").asLong());
+        assertThat(sentImg.path("body").asText()).isEmpty();
+        assertThat(sentImg.path("attachment").path("kind").asText()).isEqualTo("IMAGE");
+        assertThat(sentImg.path("attachment").path("fileName").asText()).isEqualTo("shot.png");
+
+        // Text + file message succeeds and is visible in peer history.
+        JsonNode sentFile = call(a, "POST", "messaging/conversations/" + threadId + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "Here is my CV 📄",
+                "attachment", Map.of("kind", "FILE", "url", file.get("url").asText(), "fileName", "resume.pdf", "contentType", "application/pdf", "sizeBytes", 15)
+        ), 200);
+        assertThat(sentFile.path("attachment").path("kind").asText()).isEqualTo("FILE");
+
+        JsonNode history = call(b, "GET", "messaging/conversations/" + threadId + "/messages", null, 200);
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).path("attachment").path("fileName").asText()).isEqualTo("resume.pdf");
+        assertThat(history.get(1).path("attachment").path("fileName").asText()).isEqualTo("shot.png");
+
+        // Hiding a reported message masks both body and attachment.
+        long mod = member("Mod", Role.MODERATOR);
+        call(b, "POST", "social/reports", Map.of("kind", "MESSAGE", "targetId", sentImg.get("id").asLong(), "reason", "Inappropriate image"), 204);
+        JsonNode reports = call(mod, "GET", "social/reports?reviewed=false", null, 200);
+        long reportId = reports.get(0).get("id").asLong();
+        assertThat(reports.get(0).path("body").asText()).isEqualTo("shot.png");
+        call(mod, "PUT", "social/reports/" + reportId + "/hide", null, 204);
+
+        JsonNode afterHide = call(b, "GET", "messaging/conversations/" + threadId + "/messages", null, 200);
+        JsonNode hiddenMsg = afterHide.get(1);
+        assertThat(hiddenMsg.path("hidden").asBoolean()).isTrue();
+        assertThat(hiddenMsg.path("body").asText()).isEmpty();
+        assertThat(hiddenMsg.path("attachment").isNull()).isTrue();
+    }
+
+    @Test void commentLikesRepliesAndConnectedOnlyMentions() {
+        connect(); // a and b are connected; c is not connected to either.
+        long postId = call(a, "POST", "social/posts", Map.of("body", "Post for rich comments"), 200).get("id").asLong();
+
+        // Mentioning a non-connected user or self is strictly forbidden (403).
+        call(a, "POST", "social/posts/" + postId + "/comments", Map.of(
+                "body", "Hey @Chi",
+                "mentionIds", List.of(c)
+        ), 403);
+        call(a, "POST", "social/posts/" + postId + "/comments", Map.of(
+                "body", "Tagging myself",
+                "mentionIds", List.of(a)
+        ), 403);
+
+        // Mentioning a connected user succeeds and records SOCIAL_MENTION notification.
+        JsonNode rootComment = call(a, "POST", "social/posts/" + postId + "/comments", Map.of(
+                "body", "Check this out @Bao 🎉",
+                "mentionIds", List.of(b)
+        ), 200);
+        long rootId = rootComment.get("id").asLong();
+        assertThat(rootComment.path("mentions")).hasSize(1);
+        assertThat(rootComment.path("mentions").get(0).get("userId").asLong()).isEqualTo(b);
+        assertThat(notifications.findAll()).anySatisfy(n -> {
+            assertThat(n.getUser().getId()).isEqualTo(b);
+            assertThat(n.getType()).isEqualTo("SOCIAL_MENTION");
+            assertThat(n.getMessage()).isEqualTo(Long.toString(postId));
+        });
+
+        // Like & unlike comment (idempotent).
+        call(b, "PUT", "social/comments/" + rootId + "/like", null, 204);
+        call(b, "PUT", "social/comments/" + rootId + "/like", null, 204);
+        JsonNode commentsForB = call(b, "GET", "social/posts/" + postId + "/comments", null, 200);
+        assertThat(commentsForB).hasSize(1);
+        assertThat(commentsForB.get(0).path("likes").asLong()).isEqualTo(1);
+        assertThat(commentsForB.get(0).path("liked").asBoolean()).isTrue();
+
+        call(b, "DELETE", "social/comments/" + rootId + "/like", null, 204);
+        assertThat(call(b, "GET", "social/posts/" + postId + "/comments", null, 200).get(0).path("likes").asLong()).isZero();
+
+        // Reply to top-level comment, and reply to a reply (flattened under root comment).
+        JsonNode reply1 = call(b, "POST", "social/posts/" + postId + "/comments", Map.of(
+                "body", "Thanks @Alice!",
+                "parentId", rootId,
+                "mentionIds", List.of(a)
+        ), 200);
+        long reply1Id = reply1.get("id").asLong();
+        assertThat(reply1.get("parentId").asLong()).isEqualTo(rootId);
+
+        JsonNode reply2 = call(c, "POST", "social/posts/" + postId + "/comments", Map.of(
+                "body", "Nested reply flattened",
+                "parentId", reply1Id
+        ), 200);
+        assertThat(reply2.get("parentId").asLong()).isEqualTo(rootId);
+
+        // Likes on replies work and replies appear in chronological order under the parent comment.
+        call(a, "PUT", "social/comments/" + reply1Id + "/like", null, 204);
+        JsonNode thread = call(a, "GET", "social/posts/" + postId + "/comments", null, 200);
+        assertThat(thread).hasSize(1);
+        assertThat(thread.get(0).path("replyCount").asLong()).isEqualTo(2);
+        assertThat(thread.get(0).path("replies")).hasSize(2);
+        assertThat(thread.get(0).path("replies").get(0).get("id").asLong()).isEqualTo(reply1Id);
+        assertThat(thread.get(0).path("replies").get(0).path("likes").asLong()).isEqualTo(1);
+        assertThat(thread.get(0).path("replies").get(0).path("liked").asBoolean()).isTrue();
+        assertThat(thread.get(0).path("replies").get(1).get("id").asLong()).isEqualTo(reply2.get("id").asLong());
+        assertThat(call(a, "GET", "social/posts/" + postId, null, 200).path("comments").asLong()).isEqualTo(3);
+
+        // Liking a comment on an ONLY_ME post is blocked for other users.
+        long privatePostId = call(a, "POST", "social/posts", Map.of("body", "Secret", "visibility", "ONLY_ME"), 200).get("id").asLong();
+        long privateCommentId = call(a, "POST", "social/posts/" + privatePostId + "/comments", Map.of("body", "Note"), 200).get("id").asLong();
+        call(b, "PUT", "social/comments/" + privateCommentId + "/like", null, 404);
+    }
+
+    @Test void postSharingRespectsVisibilityFlattensRepostsAndPopulatesPersonalFeedTab() {
+        connect(); // a and b are connected; c is not connected to a or b.
+
+        long aPublicId = call(a, "POST", "social/posts", Map.of("body", "Alice public article"), 200).get("id").asLong();
+        long aConnOnlyId = call(a, "POST", "social/posts", Map.of("body", "Alice connections secret", "visibility", "CONNECTIONS"), 200).get("id").asLong();
+        long aPrivateId = call(a, "POST", "social/posts", Map.of("body", "Alice private only me", "visibility", "ONLY_ME"), 200).get("id").asLong();
+        long aScheduledId = call(a, "POST", "social/posts", Map.of(
+                "body", "Future launch",
+                "scheduledAt", LocalDateTime.now().plusHours(2).withNano(0).toString()
+        ), 200).get("id").asLong();
+
+        // Cannot share posts you cannot view on your feed, nor future-scheduled posts.
+        call(c, "POST", "social/posts/" + aConnOnlyId + "/share", Map.of("body", "Sneaky"), 404);
+        call(b, "POST", "social/posts/" + aPrivateId + "/share", Map.of("body", "Sneaky"), 404);
+        call(a, "POST", "social/posts/" + aScheduledId + "/share", Map.of("body", "Too early"), 403);
+
+        // b shares a's public post with optional caption -> increments shares & sends SOCIAL_SHARE notice.
+        JsonNode bSharePublic = call(b, "POST", "social/posts/" + aPublicId + "/share", Map.of(
+                "body", "Great read!",
+                "visibility", "PUBLIC",
+                "commentPolicy", "EVERYONE"
+        ), 200);
+        long bSharePublicId = bSharePublic.get("id").asLong();
+        assertThat(bSharePublic.path("hasSharedPost").asBoolean()).isTrue();
+        assertThat(bSharePublic.path("sharedPostId").asLong()).isEqualTo(aPublicId);
+        assertThat(bSharePublic.path("sharedPost").path("body").asText()).isEqualTo("Alice public article");
+        assertThat(call(a, "GET", "social/posts/" + aPublicId, null, 200).path("shares").asLong()).isEqualTo(1);
+        assertThat(notifications.findAll()).anySatisfy(n -> {
+            assertThat(n.getUser().getId()).isEqualTo(a);
+            assertThat(n.getType()).isEqualTo("SOCIAL_SHARE");
+            assertThat(n.getMessage()).isEqualTo(Long.toString(bSharePublicId));
+        });
+
+        // c re-shares b's shared post (blank caption) -> flattens to original aPublicId!
+        JsonNode cReshare = call(c, "POST", "social/posts/" + bSharePublicId + "/share", Map.of("body", ""), 200);
+        assertThat(cReshare.path("sharedPostId").asLong()).isEqualTo(aPublicId);
+        assertThat(cReshare.path("body").asText()).isEmpty();
+        assertThat(call(a, "GET", "social/posts/" + aPublicId, null, 200).path("shares").asLong()).isEqualTo(2);
+
+        // b shares a's CONNECTIONS-only post publicly: b & a see embedded original, stranger c sees unavailable placeholder.
+        long bShareConnId = call(b, "POST", "social/posts/" + aConnOnlyId + "/share", Map.of("body", "Sharing to wall"), 200).get("id").asLong();
+        assertThat(call(b, "GET", "social/posts/" + bShareConnId, null, 200).path("sharedPost").path("id").asLong()).isEqualTo(aConnOnlyId);
+        JsonNode cView = call(c, "GET", "social/posts/" + bShareConnId, null, 200);
+        assertThat(cView.path("hasSharedPost").asBoolean()).isTrue();
+        assertThat(cView.path("sharedPost").isNull()).isTrue();
+
+        // b creates one own post too; scope=mine for b returns ONLY b's own posts and b's shared posts (not a's or c's).
+        long bOwnId = call(b, "POST", "social/posts", Map.of("body", "Bao original update"), 200).get("id").asLong();
+        JsonNode bMine = call(b, "GET", "social/posts?scope=mine", null, 200);
+        assertThat(bMine).hasSize(3);
+        assertThat(bMine).allSatisfy(p -> assertThat(p.get("authorId").asLong()).isEqualTo(b));
+        assertThat(bMine.get(0).get("id").asLong()).isEqualTo(bOwnId);
+        assertThat(bMine.get(1).get("id").asLong()).isEqualTo(bShareConnId);
+        assertThat(bMine.get(2).get("id").asLong()).isEqualTo(bSharePublicId);
+
+        // Deleting the original post leaves the share intact with hasSharedPost=true and sharedPost=null.
+        call(a, "DELETE", "social/posts/" + aPublicId, null, 204);
+        JsonNode afterOriginalDeleted = call(b, "GET", "social/posts/" + bSharePublicId, null, 200);
+        assertThat(afterOriginalDeleted.path("hasSharedPost").asBoolean()).isTrue();
+        assertThat(afterOriginalDeleted.path("sharedPost").isNull()).isTrue();
+    }
+
+    @Test void savingAndUnsavingPostsRespectsVisibilityAndPopulatesSavedTab() {
+        long publicPostId = call(a, "POST", "social/posts", Map.of("body", "Useful career tips"), 200).get("id").asLong();
+        long privatePostId = call(a, "POST", "social/posts", Map.of("body", "Private diary", "visibility", "ONLY_ME"), 200).get("id").asLong();
+        long scheduledPostId = call(a, "POST", "social/posts", Map.of(
+                "body", "Scheduled tip",
+                "scheduledAt", LocalDateTime.now().plusHours(2).withNano(0).toString()
+        ), 200).get("id").asLong();
+
+        // Cannot save invisible private post or unpublished future-scheduled post.
+        call(b, "PUT", "social/posts/" + privatePostId + "/save", null, 404);
+        call(a, "PUT", "social/posts/" + scheduledPostId + "/save", null, 403);
+
+        // Saving a visible post is idempotent and lists in scope=saved with saved=true.
+        call(b, "PUT", "social/posts/" + publicPostId + "/save", null, 204);
+        call(b, "PUT", "social/posts/" + publicPostId + "/save", null, 204);
+
+        JsonNode bSaved = call(b, "GET", "social/posts?scope=saved", null, 200);
+        assertThat(bSaved).hasSize(1);
+        assertThat(bSaved.get(0).get("id").asLong()).isEqualTo(publicPostId);
+        assertThat(bSaved.get(0).path("saved").asBoolean()).isTrue();
+        assertThat(call(a, "GET", "social/posts/" + publicPostId, null, 200).path("saved").asBoolean()).isFalse();
+
+        // If author changes visibility to ONLY_ME, it disappears from b's saved tab.
+        call(a, "PUT", "social/posts/" + publicPostId, Map.of("body", "Useful career tips", "visibility", "ONLY_ME"), 200);
+        assertThat(call(b, "GET", "social/posts?scope=saved", null, 200)).isEmpty();
+
+        // Author restores visibility; b unsaves it and it disappears from scope=saved cleanly.
+        call(a, "PUT", "social/posts/" + publicPostId, Map.of("body", "Useful career tips", "visibility", "PUBLIC"), 200);
+        assertThat(call(b, "GET", "social/posts?scope=saved", null, 200)).hasSize(1);
+        call(b, "DELETE", "social/posts/" + publicPostId + "/save", null, 204);
+        assertThat(call(b, "GET", "social/posts?scope=saved", null, 200)).isEmpty();
+        assertThat(call(b, "GET", "social/posts/" + publicPostId, null, 200).path("saved").asBoolean()).isFalse();
+    }
+
+    @Test void directMessagesCanShareVisiblePostsAndRespectPrivacyAndModeration() {
+        connect(); // a and b are connected; c is not connected to a.
+        // Also connect b and c so b can message c.
+        call(b, "PUT", "social/connections/" + c + "/invite", null, 204);
+        call(c, "PUT", "social/connections/" + b + "/accept", null, 204);
+
+        long threadAB = call(a, "POST", "messaging/conversations/" + b, null, 200).get("id").asLong();
+        long threadBC = call(b, "POST", "messaging/conversations/" + c, null, 200).get("id").asLong();
+
+        long publicPostId = call(a, "POST", "social/posts", Map.of("body", "Internship guide 2026"), 200).get("id").asLong();
+        long connPostId = call(a, "POST", "social/posts", Map.of("body", "Alice connections-only tip", "visibility", "CONNECTIONS"), 200).get("id").asLong();
+        long privatePostId = call(a, "POST", "social/posts", Map.of("body", "Alice secret", "visibility", "ONLY_ME"), 200).get("id").asLong();
+
+        // b cannot share a's ONLY_ME post via DM.
+        call(b, "POST", "messaging/conversations/" + threadBC + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "Check this",
+                "sharedPostId", privatePostId
+        ), 404);
+
+        // a shares publicPostId to b with blank body (post-card-only DM) -> succeeds & hydrates sharedPost.
+        JsonNode sent = call(a, "POST", "messaging/conversations/" + threadAB + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "",
+                "sharedPostId", publicPostId
+        ), 200);
+        assertThat(sent.path("body").asText()).isEmpty();
+        assertThat(sent.path("sharedPostId").asLong()).isEqualTo(publicPostId);
+        assertThat(sent.path("sharedPost").path("body").asText()).isEqualTo("Internship guide 2026");
+
+        // b shares a's CONNECTIONS-only post with c: b sees it in history, stranger c sees sharedPost=null (privacy preserved!).
+        call(b, "POST", "messaging/conversations/" + threadBC + "/messages", Map.of(
+                "clientMessageId", UUID.randomUUID().toString(),
+                "body", "FYI",
+                "sharedPostId", connPostId
+        ), 200);
+        JsonNode bViewBC = call(b, "GET", "messaging/conversations/" + threadBC + "/messages", null, 200);
+        assertThat(bViewBC.get(0).path("sharedPost").path("id").asLong()).isEqualTo(connPostId);
+        JsonNode cViewBC = call(c, "GET", "messaging/conversations/" + threadBC + "/messages", null, 200);
+        assertThat(cViewBC.get(0).path("sharedPostId").asLong()).isEqualTo(connPostId);
+        assertThat(cViewBC.get(0).path("sharedPost").isNull()).isTrue();
+
+        // Moderation hiding the shared-post DM masks both sharedPostId and sharedPost.
+        long mod = member("Mod", Role.MODERATOR);
+        call(b, "POST", "social/reports", Map.of("kind", "MESSAGE", "targetId", sent.get("id").asLong(), "reason", "Spam share"), 204);
+        long reportId = call(mod, "GET", "social/reports?reviewed=false", null, 200).get(0).get("id").asLong();
+        call(mod, "PUT", "social/reports/" + reportId + "/hide", null, 204);
+
+        JsonNode afterHide = call(b, "GET", "messaging/conversations/" + threadAB + "/messages", null, 200);
+        assertThat(afterHide.get(0).path("hidden").asBoolean()).isTrue();
+        assertThat(afterHide.get(0).path("sharedPostId").isNull()).isTrue();
+        assertThat(afterHide.get(0).path("sharedPost").isNull()).isTrue();
     }
 }

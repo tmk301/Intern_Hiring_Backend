@@ -57,7 +57,7 @@ class SocialAccessTests {
     @Test
     void disabledBlocksEveryoneIncludingAdmins() {
         SocialAccess access = new SocialAccess(false, "");
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/social/me");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/social/posts");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
         authenticate(authUser(1L, Role.ADMIN));

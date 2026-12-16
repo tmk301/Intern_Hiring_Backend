@@ -12,8 +12,7 @@ import static com.internhiring.backend.social.NetworkStore.*;
 class NetworkDirectory {
     private final NetworkStore db;
     record Profile(long id, String name, String avatarUrl, String themeColor, boolean isMember,
-                   String role, Long companyId, String company, String headline, String bio,
-                   boolean joined, String relation) {}
+                   String role, Long companyId, String company, String relation) {}
 
     private static final String SELECT = """
         select u.id, trim(concat(concat(coalesce(u.first_name,''),' '),coalesce(u.last_name,''))) as name,
@@ -21,12 +20,10 @@ class NetworkDirectory {
             ((u.member_expire_at is not null and u.member_expire_at > current_timestamp)
               or (u.member_expire_at is null and u.is_member)) as is_member,
             cast(u.role as varchar) as role, c.id as company_id, c.company_display_name as company,
-            coalesce(p.headline,'') as headline, coalesce(p.bio,'') as bio,
-            true as joined,
             case when u.id=:viewer then 'SELF' when r.accepted then 'CONNECTED'
                  when r.requested_by=:viewer then 'OUTGOING' when r.requested_by is not null then 'INCOMING'
                  else 'NONE' end as relation
-        from users u left join social.profiles p on p.user_id=u.id
+        from users u
         left join companies c on c.recruiter_id=u.id and u.role='RECRUITER'
         left join social.connections r on r.low_id=least(u.id,:viewer) and r.high_id=greatest(u.id,:viewer)
         where not u.restricted and not u.deleted and
@@ -67,7 +64,6 @@ class NetworkDirectory {
                     return;
                 }
                 if (!other.relation().equals("NONE")) throw denied();
-                db.requireMember(peer);
                 db.update("insert into social.connections(low_id,high_id,requested_by) values (:lo,:hi,:viewer)",args);
                 notice(viewer,peer,"SOCIAL_INVITE",viewer);
             }
@@ -89,7 +85,7 @@ class NetworkDirectory {
             db.update("delete from social.blocks where actor_id=:viewer and target_id=:peer",args);
             return;
         }
-        db.requireMember(peer);
+        db.requireActiveUser(peer);
         if (db.exists("select 1 from social.blocks where actor_id=:viewer and target_id=:peer",args)) return;
         db.update("insert into social.blocks(actor_id,target_id) values (:viewer,:peer)",args);
         db.update("delete from social.connections where low_id=least(cast(:viewer as bigint),:peer) and high_id=greatest(cast(:viewer as bigint),:peer)",args);

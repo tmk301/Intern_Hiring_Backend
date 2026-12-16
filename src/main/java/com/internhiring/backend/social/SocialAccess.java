@@ -32,6 +32,9 @@ class SocialAccess implements HandlerInterceptor, WebMvcConfigurer {
         registry.addInterceptor(this).addPathPatterns("/api/social/**","/api/messaging/**").excludePathPatterns("/api/social/access");
     }
     @Override public boolean preHandle(HttpServletRequest request,HttpServletResponse response,Object handler) {
+        if (enabled && "GET".equalsIgnoreCase(request.getMethod()) && request.getRequestURI().startsWith("/api/social/media/")) {
+            return true;
+        }
         var auth=SecurityContextHolder.getContext().getAuthentication();
         if (auth==null || !(auth.getPrincipal() instanceof AuthenticatedUser user) || !allowed(user))
             throw NetworkStore.denied();

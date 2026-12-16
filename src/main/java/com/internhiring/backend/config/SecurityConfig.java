@@ -75,6 +75,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/purchases/stripe/config").permitAll()
                     .requestMatchers("/api/purchases/stripe/webhook").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/recruiter/form-fields").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/social/media/**").permitAll()
                     .requestMatchers("/api/moderator/**").hasAnyRole("MODERATOR", "ADMIN")
                     .anyRequest().authenticated()
             );

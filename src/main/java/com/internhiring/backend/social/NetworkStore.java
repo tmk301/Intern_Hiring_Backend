@@ -59,11 +59,9 @@ class NetworkStore {
                 + "(b.target_id=:viewer and b.actor_id=" + author + "))";
     }
 
-    void requireMember(long id) {
+    void requireActiveUser(long id) {
         if (!exists("select 1 from users u where u.id=:id and not u.restricted and not u.deleted",Map.of("id",id)))
             throw denied();
-        if (!exists("select 1 from social.profiles where user_id=:id",Map.of("id",id)))
-            update("insert into social.profiles(user_id,headline,bio) values(:id,'','')",Map.of("id",id));
     }
 
     void lockUser(long id) {
@@ -74,7 +72,7 @@ class NetworkStore {
         if (actor == peer) throw new IllegalArgumentException("social.invalidPeer");
         lockUser(Math.min(actor,peer));
         lockUser(Math.max(actor,peer));
-        requireMember(actor);
+        requireActiveUser(actor);
     }
 
     boolean connected(long viewer, long peer) {

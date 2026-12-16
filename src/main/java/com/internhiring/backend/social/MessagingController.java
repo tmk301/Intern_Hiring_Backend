@@ -4,15 +4,17 @@ import com.internhiring.backend.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import java.util.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/messaging")
 class MessagingController {
     private final DirectMessages messages;
+    private final SocialMediaService media;
 
     @GetMapping("/conversations")
     List<DirectMessages.Thread> inbox(@AuthenticationPrincipal AuthenticatedUser user) {
@@ -22,6 +24,14 @@ class MessagingController {
     @PostMapping("/conversations/{id}")
     DirectMessages.Thread open(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
         return messages.open(user.getId(),id);
+    }
+
+    @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    SocialMediaService.UploadedMedia uploadMedia(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("kind") String kind) {
+        return media.uploadMessageMedia(user.getId(), file, kind);
     }
 
     @GetMapping("/conversations/{id}/messages")
