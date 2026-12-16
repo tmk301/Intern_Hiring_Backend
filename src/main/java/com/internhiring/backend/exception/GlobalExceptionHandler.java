@@ -2,6 +2,7 @@ package com.internhiring.backend.exception;
 
 import com.internhiring.backend.exception.SlaPostingBlockedException;
 import com.internhiring.backend.util.Translator;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -113,8 +114,16 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Map<String, String>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+    public ResponseEntity<Map<String, String>> handleMaxUploadSizeExceeded(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+        String path = request != null ? request.getRequestURI() : "";
         Map<String, String> response = new HashMap<>();
+        if (path != null && (path.startsWith("/api/social") || path.startsWith("/api/messaging"))) {
+            response.put("error", "Content Too Large");
+            response.put("message", "social.fileTooLarge");
+            return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(response);
+        }
         response.put("error", "Bad Request");
         response.put("message", Translator.toLocale("error.pdf_invalid_or_too_large"));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);

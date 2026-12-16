@@ -5,8 +5,8 @@ spring:
     name: Intern_Hiring_Backend
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      max-file-size: 105MB
+      max-request-size: 110MB
   mail:
     host: ${SMTP_HOST:${EMAIL_HOST:}}
     port: ${SMTP_PORT:${EMAIL_PORT:587}}
@@ -27,9 +27,7 @@ spring:
     enabled: true
     baseline-on-migrate: true
     out-of-order: true
-    ignore-migration-patterns:
-      - "*:missing"
-      - "*:future"
+    ignore-migration-patterns: "${FLYWAY_IGNORE_MIGRATION_PATTERNS:*:missing,*:future}"
   jpa:
     hibernate:
       # Use Flyway for schema migrations; override via JPA_DDL_AUTO only if needed locally.
@@ -152,6 +150,13 @@ authenticity:
   viva-questions-count: ${VIVA_QUESTIONS_COUNT:3}
   viva-seconds-per-question: ${VIVA_SECONDS_PER_QUESTION:90}
 
+social:
+  enabled: ${SOCIAL_ENABLED:true}
+  pilot-user-ids: ${SOCIAL_PILOT_USER_IDS:}
+  media:
+    bucket: ${SOCIAL_MEDIA_BUCKET:social-media}
+    local-dir: ${SOCIAL_MEDIA_LOCAL_DIR:uploads/social-media}
+
 ---
 spring:
   config:
@@ -190,3 +195,7 @@ app:
 payment:
   simulation:
     enabled: false
+
+social:
+  media:
+    supabase-enabled: false
