@@ -33,6 +33,18 @@ class SocialController {
         return directory.people(user.getId(),filter,search,before);
     }
 
+    @GetMapping("/profiles/counts")
+    NetworkDirectory.ProfileCounts profileCounts(@AuthenticationPrincipal AuthenticatedUser user) {
+        return directory.counts(user.getId());
+    }
+
+    @GetMapping("/profiles/page")
+    NetworkDirectory.ProfilePage profilesPage(@AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(defaultValue="") String search, @RequestParam(defaultValue="all") String filter,
+            @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="10") int size) {
+        return directory.peoplePage(user.getId(), filter, search, page, size);
+    }
+
     @GetMapping("/profiles/{id}")
     NetworkDirectory.Profile profile(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
         return directory.profile(user.getId(),id);

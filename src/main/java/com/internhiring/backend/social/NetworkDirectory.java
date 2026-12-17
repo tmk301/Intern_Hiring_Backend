@@ -13,6 +13,8 @@ class NetworkDirectory {
     private final NetworkStore db;
     record Profile(long id, String name, String avatarUrl, String themeColor, boolean isMember,
                    String role, Long companyId, String company, String relation) {}
+    record ProfileCounts(long all, long incoming, long outgoing, long connected, long blocked) {}
+    record ProfilePage(List<Profile> items, long totalElements, int page, int totalPages) {}
 
     private static final String SELECT = """
         select u.id, trim(concat(concat(coalesce(u.first_name,''),' '),coalesce(u.last_name,''))) as name,
@@ -29,25 +31,69 @@ class NetworkDirectory {
         where not u.restricted and not u.deleted and
         """ + unblocked("u.id");
 
+    ProfileCounts counts(long viewer) {
+        String baseWhere = """
+                from users u
+                left join social.connections r on r.low_id=least(u.id,:viewer) and r.high_id=greatest(u.id,:viewer)
+                where not u.restricted and not u.deleted and u.id<>:viewer and %s
+                """.formatted(unblocked("u.id"));
+        var args = Map.<String, Object>of("viewer", viewer);
+        long all = db.one("select count(*) " + baseWhere, args, Long.class);
+        long incoming = db.one("select count(*) " + baseWhere + " and not r.accepted and r.requested_by=u.id", args, Long.class);
+        long outgoing = db.one("select count(*) " + baseWhere + " and not r.accepted and r.requested_by=:viewer", args, Long.class);
+        long connected = db.one("select count(*) " + baseWhere + " and r.accepted", args, Long.class);
+        long blocked = db.one(
+                "select count(*) from social.blocks b join users u on u.id=b.target_id where b.actor_id=:viewer",
+                args, Long.class);
+        return new ProfileCounts(all, incoming, outgoing, connected, blocked);
+    }
+
     Profile profile(long viewer, long id) {
         return db.one(SELECT+" and u.id=:id",
                 Map.of("viewer",viewer,"id",id),Profile.class);
     }
 
-    List<Profile> people(long viewer, String filter, String search, Long before) {
-        String predicate = switch (filter) {
+    private String filterPredicate(String filter) {
+        return switch (filter) {
             case "all" -> "true";
             case "incoming" -> "not r.accepted and r.requested_by=u.id";
             case "outgoing" -> "not r.accepted and r.requested_by=:viewer";
             case "connected" -> "r.accepted";
             default -> throw new IllegalArgumentException("social.invalidFilter");
         };
-        return db.rows(SELECT + " and u.id<>:viewer and u.id<:before and " + predicate + " " + """
+    }
+
+    private static final String SEARCH = """
              and lower(concat(concat(coalesce(u.first_name,''),' '),concat(coalesce(u.last_name,''),
                      concat(' ',coalesce(c.company_display_name,''))))) like :search escape '!'
-             order by u.id desc limit 25
-             """,Map.of("viewer",viewer,"before",before(before),"search","%"+search.strip().toLowerCase(Locale.ROOT)
-                     .replace("!","!!").replace("%","!%").replace("_","!_")+"%"),Profile.class);
+            """;
+
+    private String searchPattern(String search) {
+        return "%" + search.strip().toLowerCase(Locale.ROOT)
+                .replace("!","!!").replace("%","!%").replace("_","!_") + "%";
+    }
+
+    List<Profile> people(long viewer, String filter, String search, Long before) {
+        String predicate = filterPredicate(filter);
+        return db.rows(SELECT + " and u.id<>:viewer and u.id<:before and " + predicate + " " + SEARCH
+                + " order by u.id desc limit 25",
+                Map.of("viewer",viewer,"before",before(before),"search",searchPattern(search)),Profile.class);
+    }
+
+    ProfilePage peoplePage(long viewer, String filter, String search, int page, int size) {
+        if (page < 1 || size < 1 || size > 20) throw new IllegalArgumentException("social.invalidPage");
+        String where = " and u.id<>:viewer and " + filterPredicate(filter) + " " + SEARCH;
+        String from = SELECT.substring(SELECT.indexOf("from users u"));
+        var params = new HashMap<String, Object>();
+        params.put("viewer", viewer);
+        params.put("search", searchPattern(search));
+        long total = db.one("select count(*) " + from + where, params, Long.class);
+        int totalPages = (int) Math.max(1, (total + size - 1) / size);
+        int safePage = Math.min(page, totalPages);
+        params.put("size", size);
+        params.put("offset", (long) (safePage - 1) * size);
+        List<Profile> items = db.rows(SELECT + where + " order by u.id desc limit :size offset :offset", params, Profile.class);
+        return new ProfilePage(items, total, safePage, totalPages);
     }
 
     @Transactional

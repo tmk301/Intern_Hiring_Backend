@@ -179,6 +179,21 @@ class NetworkJourneyTests {
                 .get(5, TimeUnit.SECONDS);
     }
 
+    @Test void peoplePagesCountSearchAndRespectBlocks() {
+        String prefix = "Paging" + UUID.randomUUID().toString().replace("-", "");
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < 26; i++) ids.add(member(prefix + i));
+        call(a, "PUT", "social/blocks/" + ids.get(0), null, 204);
+        var first = call(a, "GET", "social/profiles/page?search=" + prefix + "&page=1&size=10", null, 200);
+        assertThat(first.path("totalElements").asLong()).isEqualTo(25);
+        assertThat(first.path("totalPages").asInt()).isEqualTo(3);
+        assertThat(first.path("items")).hasSize(10);
+        var last = call(a, "GET", "social/profiles/page?search=" + prefix + "&page=99&size=10", null, 200);
+        assertThat(last.path("page").asInt()).isEqualTo(3);
+        assertThat(last.path("items")).hasSize(5);
+        assertThat(call(a, "GET", "social/profiles/page?size=21", null, 400)).isNotNull();
+    }
+
     @Test void migratedAccountKeepsItsPostsAndCanPublishWithoutExposingArchivedFields() {
         mockToken(users.findById(migratedUser).orElseThrow());
         assertThat(jdbc.queryForObject("select bio from social.legacy_profile_fields where user_id=?", String.class, migratedUser))
@@ -1340,5 +1355,36 @@ class NetworkJourneyTests {
         assertThat(schedEdited.path("editCount").asInt()).isZero();
         assertThat(schedEdited.path("editedAt").isNull()).isTrue();
         assertThat(call(a, "GET", "social/posts/" + schedId + "/history", null, 200)).hasSize(1);
+    }
+
+    @Test void profileCountsTrackInvitationsConnectionsAndBlocks() {
+        long baselineAll = call(a, "GET", "social/profiles/counts", null, 200).path("all").asLong();
+        assertThat(baselineAll).isGreaterThanOrEqualTo(2);
+
+        // a invites b, c invites a -> a has outgoing=1, incoming=1, connected=0, blocked=0.
+        call(a, "PUT", "social/connections/" + b + "/invite", null, 204);
+        call(c, "PUT", "social/connections/" + a + "/invite", null, 204);
+        JsonNode midCounts = call(a, "GET", "social/profiles/counts", null, 200);
+        assertThat(midCounts.path("all").asLong()).isEqualTo(baselineAll);
+        assertThat(midCounts.path("outgoing").asLong()).isEqualTo(1);
+        assertThat(midCounts.path("incoming").asLong()).isEqualTo(1);
+        assertThat(midCounts.path("connected").asLong()).isZero();
+        assertThat(midCounts.path("blocked").asLong()).isZero();
+
+        // b accepts a, a blocks c -> a has connected=1, incoming=0, outgoing=0, blocked=1, all=baselineAll-1.
+        call(b, "PUT", "social/connections/" + a + "/accept", null, 204);
+        call(a, "PUT", "social/blocks/" + c, null, 204);
+        JsonNode blockedCounts = call(a, "GET", "social/profiles/counts", null, 200);
+        assertThat(blockedCounts.path("all").asLong()).isEqualTo(baselineAll - 1);
+        assertThat(blockedCounts.path("outgoing").asLong()).isZero();
+        assertThat(blockedCounts.path("incoming").asLong()).isZero();
+        assertThat(blockedCounts.path("connected").asLong()).isEqualTo(1);
+        assertThat(blockedCounts.path("blocked").asLong()).isEqualTo(1);
+
+        // a unblocks c -> blocked=0, all restored.
+        call(a, "DELETE", "social/blocks/" + c, null, 204);
+        JsonNode restoredCounts = call(a, "GET", "social/profiles/counts", null, 200);
+        assertThat(restoredCounts.path("all").asLong()).isEqualTo(baselineAll);
+        assertThat(restoredCounts.path("blocked").asLong()).isZero();
     }
 }
