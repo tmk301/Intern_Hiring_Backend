@@ -90,7 +90,7 @@ class AuthEmailServiceTests {
     @Test
     void registerWithOtpEmailRecoversUnconfirmedExistingUserWithMagicLink() {
         HttpClientErrorException unprocessable = HttpClientErrorException.create(
-                HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable Entity", null,
+                HttpStatus.UNPROCESSABLE_CONTENT, "Unprocessable Content", null,
                 "{\"msg\":\"User already registered\"}".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
 
         String magicLinkJson = """
@@ -150,7 +150,7 @@ class AuthEmailServiceTests {
     @Test
     void registerWithOtpEmailThrowsConflictForAlreadyConfirmedUser() {
         HttpClientErrorException unprocessable = HttpClientErrorException.create(
-                HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable Entity", null,
+                HttpStatus.UNPROCESSABLE_CONTENT, "Unprocessable Content", null,
                 "{\"msg\":\"User already registered\"}".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
 
         String usersListJson = """
