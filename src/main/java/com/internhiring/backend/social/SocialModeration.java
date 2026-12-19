@@ -26,6 +26,7 @@ class SocialModeration {
     }
     record NewReport(Kind kind,long targetId,String reason) {}
     record Report(long id,Kind kind,long targetId,String reason,String body,String decision,Long reviewedBy,LocalDateTime reviewedAt) {}
+    record ReportStats(long pending,long hidden,long dismissed) {}
 
     @Transactional
     void report(long viewer,NewReport input) {
@@ -46,6 +47,15 @@ class SocialModeration {
         }
         if (!db.exists("select 1 from social.reports where reporter_id=:viewer and kind=:kind and target_id=:target",args))
             db.insert("insert into social.reports(reporter_id,kind,target_id,reason) values(:viewer,:kind,:target,:reason)",args);
+    }
+
+    ReportStats stats() {
+        return db.one("""
+            select count(case when decision is null then 1 end) as pending,
+                   count(case when decision='HIDDEN' then 1 end) as hidden,
+                   count(case when decision='DISMISSED' then 1 end) as dismissed
+            from social.reports
+            """, Map.of(), ReportStats.class);
     }
 
     List<Report> list(boolean reviewed, Long cursor) {

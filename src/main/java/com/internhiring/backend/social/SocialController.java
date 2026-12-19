@@ -219,6 +219,12 @@ class SocialController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN','MODERATOR')")
+    @GetMapping("/reports/stats")
+    SocialModeration.ReportStats reportStats() {
+        return moderation.stats();
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MODERATOR')")
     @GetMapping("/reports")
     List<SocialModeration.Report> reports(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam(defaultValue="false") boolean reviewed, @RequestParam(required=false) Long before) {
         return moderation.list(reviewed,before);

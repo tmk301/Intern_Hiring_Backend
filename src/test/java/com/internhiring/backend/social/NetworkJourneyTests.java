@@ -266,6 +266,11 @@ class NetworkJourneyTests {
         call(a,"POST","social/reports",Map.of("kind","POST","targetId",keepPostId,"reason","False alarm"),204);
 
         call(a,"GET","social/reports",null,403);
+        call(a,"GET","social/reports/stats",null,403);
+        var initialStats = call(mod,"GET","social/reports/stats",null,200);
+        assertThat(initialStats.get("pending").asLong()).isEqualTo(3);
+        assertThat(initialStats.get("hidden").asLong()).isZero();
+        assertThat(initialStats.get("dismissed").asLong()).isZero();
         var pending = call(mod,"GET","social/reports?reviewed=false",null,200);
         assertThat(pending).hasSize(3);
 
@@ -283,9 +288,16 @@ class NetworkJourneyTests {
         var remaining = call(mod,"GET","social/reports?reviewed=false",null,200);
         assertThat(remaining).hasSize(1);
         assertThat(remaining.get(0).get("id").asLong()).isEqualTo(keepReportId);
+        var afterHide = call(mod,"GET","social/reports/stats",null,200);
+        assertThat(afterHide.get("pending").asLong()).isEqualTo(1);
+        assertThat(afterHide.get("hidden").asLong()).isEqualTo(2);
         call(a,"GET","social/posts/"+postId,null,404);
 
         call(mod,"PUT","social/reports/"+keepReportId+"/dismiss",null,204);
+        var finalStats = call(mod,"GET","social/reports/stats",null,200);
+        assertThat(finalStats.get("pending").asLong()).isZero();
+        assertThat(finalStats.get("hidden").asLong()).isEqualTo(2);
+        assertThat(finalStats.get("dismissed").asLong()).isEqualTo(1);
         assertThat(call(mod,"GET","social/reports?reviewed=false",null,200)).isEmpty();
         assertThat(call(a,"GET","social/posts/"+keepPostId,null,200).get("body").asText()).isEqualTo("Valid content");
 
